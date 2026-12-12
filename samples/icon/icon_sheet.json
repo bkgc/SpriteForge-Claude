@@ -63,6 +63,7 @@
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "icon_sheet.png",
     "size": {
       "w": 32,

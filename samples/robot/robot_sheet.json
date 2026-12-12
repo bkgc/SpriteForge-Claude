@@ -123,6 +123,7 @@
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "robot_sheet.png",
     "size": {
       "w": 384,

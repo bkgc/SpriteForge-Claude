@@ -10,8 +10,8 @@
     {
       "name": "sprite-forge",
       "source": "./plugins/sprite-forge",
-      "description": "Create and animate pixel-art sprites and game UI up to 256px: spritesheets, per-state PNGs, 9-slice, JSON and GIFs.",
-      "version": "0.2.0"
+      "description": "Pixel-art sprites, animations, game UI and autotile tilesets up to 256px, with a Unity importer.",
+      "version": "0.3.0"
     }
   ]
 }

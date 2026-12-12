@@ -1,6 +1,6 @@
 ---
-description: Create and animate a pixel-art sprite or UI element (max 256px) with SpriteForge
-argument-hint: <what to draw: sprite, button, panel, icon set... size, animations or states>
+description: Create and animate a pixel-art sprite, UI element or tileset (max 256px) with SpriteForge
+argument-hint: <what to draw: character, enemy, button, icon set, tileset... size, animations or states>
 ---
 
 Use the sprite-forge skill to create this sprite or UI element: $ARGUMENTS

@@ -73,6 +73,7 @@
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "banner_sheet.png",
     "size": {
       "w": 1440,

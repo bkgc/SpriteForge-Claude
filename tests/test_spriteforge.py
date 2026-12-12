@@ -1,0 +1,194 @@
+"""SpriteForge tests: unit tests + golden-image regression for every example.
+
+Run:            python tests/test_spriteforge.py
+Update goldens: python tests/test_spriteforge.py --update   (after an intended visual change;
+                review the new previews first, then commit tests/golden.json)
+
+Golden hashes are taken from raw RGBA pixels, so they do not depend on PNG encoding, but they
+do depend on Pillow's rasteriser: CI pins the Pillow version listed in requirements-dev.txt.
+"""
+import glob
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL = os.path.join(ROOT, "plugins", "sprite-forge", "skills", "sprite-forge")
+SCRIPT = os.path.join(SKILL, "scripts", "spriteforge.py")
+EXAMPLES = sorted(glob.glob(os.path.join(SKILL, "examples", "*.json")))
+GOLDEN = os.path.join(ROOT, "tests", "golden.json")
+
+_spec = importlib.util.spec_from_file_location("spriteforge", SCRIPT)
+sf = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sf)
+from PIL import Image  # noqa: E402
+
+
+def pixel_hash(path):
+    im = Image.open(path).convert("RGBA")
+    return f"{im.width}x{im.height}:" + hashlib.sha256(im.tobytes()).hexdigest()[:32]
+
+
+def render_example(path, out):
+    res = sf.render(path, out)
+    main = res.get("sheet") or res.get("tileset")
+    return res, main
+
+
+def spec(**kw):
+    base = {"name": "t", "size": [8, 8], "parts": [{"id": "a", "shapes": [{"type": "rect", "box": [2, 2, 5, 5], "fill": "9"}]}]}
+    base.update(kw)
+    return base
+
+
+class TestValidation(unittest.TestCase):
+    def test_size_limit(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(size=[100, 100], scale=3))
+        sf.validate(spec(size=[64, 64], scale=4))  # exactly 256 is fine
+
+    def test_unknown_color(self):
+        s = spec(parts=[{"id": "a", "shapes": [{"type": "rect", "box": [0, 0, 1, 1], "fill": "nope"}]}])
+        pal, anims = sf.validate(s)
+        with self.assertRaises(sf.SpecError):
+            sf.render_frame(s, pal, anims["idle"], 0, {})
+
+    def test_nine_slice_needs_centre(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(nine_slice=[4, 1, 4, 1]))
+
+    def test_animation_from_cycle(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(animations={"a": {"from": "b"}, "b": {"from": "a"}}))
+
+    def test_tileset_canvas(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(size=[32, 32], tileset={"tile": 16}))
+        sf.validate(spec(size=[32, 48], tileset={"tile": 16}))
+
+    def test_unknown_effect(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(effects={"glow": "c"}))
+
+
+class TestFeatures(unittest.TestCase):
+    def test_font_covers_spanish(self):
+        for ch in "ABCabcñÑáéíóúÁÉÍÓÚüÜ¿¡0123456789":
+            first, rows = sf.glyph(ch)
+            self.assertTrue(all(len(r) == 5 for r in rows), ch)
+            self.assertLessEqual(first + len(rows), 11, ch)
+        self.assertEqual(sf.text_size("Hola", 2, 1), (4 * 10 + 3 * 2, 14))
+
+    def test_blob_has_47_tiles(self):
+        self.assertEqual(len(sf.BLOB_MASKS), 47)
+        self.assertIn(255, sf.BLOB_MASKS)
+        self.assertIn(0, sf.BLOB_MASKS)
+
+    def test_ramp_is_dark_to_light(self):
+        ramp = sf.hue_shift_ramp(sf.parse_hex("#3b5dc9"), 5)
+        lum = [0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] for c in ramp]
+        self.assertEqual(lum, sorted(lum))
+        self.assertEqual(len(ramp), 5)
+
+    def test_scale2x_doubles(self):
+        im = Image.new("RGBA", (3, 2), (255, 0, 0, 255))
+        self.assertEqual(sf.scale2x(im).size, (6, 4))
+
+    def test_rotsprite_zero_rotation_is_identity(self):
+        s = spec(animations={"idle": {"frames": 1, "tracks": {"a": {"rot": 0}}}})
+        pal, anims = sf.validate(s)
+        a = sf.render_frame(s, pal, anims["idle"], 0, {})
+        b = sf.render_frame(dict(s, rotation="nearest"), pal, anims["idle"], 0, {})
+        self.assertEqual(a.tobytes(), b.tobytes())
+
+    def test_recolor_and_flash(self):
+        s = spec(recolors={"red": {"9": "2"}}, effects={"flash": "c", "silhouette": True})
+        pal, anims = sf.validate(s)
+        frame = sf.render_frame(s, pal, anims["idle"], 0, {})
+        v = sf.build_variants(s, pal, {"idle": [frame]})
+        self.assertEqual(v["red"]["idle"][0].getpixel((3, 3)), pal["2"])
+        self.assertEqual(v["flash"]["idle"][0].getpixel((3, 3)), pal["c"])
+        self.assertEqual(v["silhouette"]["idle"][0].getpixel((3, 3)), (0, 0, 0, 255))
+        self.assertEqual(v["red"]["idle"][0].getpixel((0, 0))[3], 0)
+
+    def test_flip_and_pingpong(self):
+        s = spec(animations={"r": {"frames": 3, "tracks": {"a": {"x": [0, 1, 2]}}},
+                             "l": {"from": "r", "flip_x": True}, "p": {"from": "r", "pingpong": True}})
+        pal, anims = sf.validate(s)
+        self.assertTrue(anims["l"]["flip_x"])
+        frames = [sf.render_frame(s, pal, anims["r"], i, {}) for i in range(3)]
+        self.assertEqual(len(sf.post_process(frames, anims["p"])), 4)
+        flipped = sf.post_process(frames, anims["l"])[0]
+        self.assertEqual(flipped.tobytes(), frames[0].transpose(Image.FLIP_LEFT_RIGHT).tobytes())
+
+    def test_round_rect_has_no_gaps(self):
+        from PIL import ImageDraw
+        for w in (5, 6, 7, 8, 9):
+            im = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+            sf.round_rect(ImageDraw.Draw(im), [1, 1, w, 8], 2, fill=(255, 0, 0, 255))
+            for x in range(1, w + 1):
+                self.assertEqual(im.getpixel((x, 4))[3], 255, f"gap at x={x} for width {w}")
+
+    def test_image_import_quantizes_to_palette(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            Image.new("RGBA", (4, 4), (250, 10, 10, 255)).save(os.path.join(tmp, "ref.png"))
+            s = spec(parts=[{"id": "a", "image": {"path": "ref.png", "keys": ["2", "9"]}}])
+            s["_dir"] = tmp
+            pal, anims = sf.validate(s)
+            fr = sf.render_frame(s, pal, anims["idle"], 0, {})
+            self.assertEqual(fr.getpixel((1, 1)), pal["2"])
+        finally:
+            shutil.rmtree(tmp)
+
+
+class TestGolden(unittest.TestCase):
+    """Every example renders and matches its recorded pixels."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        with open(GOLDEN, encoding="utf-8") as f:
+            cls.golden = json.load(f)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_examples(self):
+        missing = [os.path.basename(p) for p in EXAMPLES if os.path.basename(p) not in self.golden]
+        self.assertFalse(missing, f"no golden entry for {missing}; run with --update")
+        for path in EXAMPLES:
+            name = os.path.basename(path)
+            with self.subTest(example=name):
+                _, main = render_example(path, os.path.join(self.tmp, name))
+                self.assertEqual(pixel_hash(main), self.golden[name],
+                                 f"{name} changed visually; review its preview and run --update if intended")
+
+
+def update_golden():
+    tmp = tempfile.mkdtemp()
+    try:
+        golden = {}
+        for path in EXAMPLES:
+            name = os.path.basename(path)
+            _, main = render_example(path, os.path.join(tmp, name))
+            golden[name] = pixel_hash(main)
+        with open(GOLDEN, "w", encoding="utf-8") as f:
+            json.dump(golden, f, indent=2, sort_keys=True)
+            f.write("\n")
+        print(f"updated {GOLDEN} ({len(golden)} examples)")
+    finally:
+        shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    if "--update" in sys.argv:
+        update_golden()
+    else:
+        unittest.main()

@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
 """
-SpriteForge - render pixel-art sprites and animations (up to 256x256) from a JSON spec.
+SpriteForge - render pixel-art sprites, animations, game UI and autotile tilesets
+(sprites/tiles up to 256x256) from a JSON spec.
 
 Usage:
-  python spriteforge.py render  <spec.json> [more.json ...] [--out DIR] [--frames] [--zoom N]
+  python spriteforge.py render   <spec.json> [more.json ...] [--out DIR] [--frames] [--zoom N]
   python spriteforge.py validate <spec.json>
   python spriteforge.py palettes
-  python spriteforge.py template <out.json>
+  python spriteforge.py ramp     <#hex> [--steps N]
+  python spriteforge.py template --list | <kind> <out.json>
+  python spriteforge.py install-unity <UnityProjectFolder>
 
 Outputs (in --out, default: <spec dir>/<name>_out):
-  <name>_sheet.png      atlas: one row per animation, one cell per frame (uniform cells)
-  <name>_sheet.json     frame rects, durations and tags (Aseprite "array"-style)
-  <name>_<anim>.gif     animated preview, upscaled by --zoom (animations with 2+ frames)
-  <name>_<anim>.png     one PNG per single-frame animation (UI states, icons, static sprites)
-  <name>_preview.png    contact sheet of every animation, upscaled, on a checkerboard
-  frames/...            individual frame PNGs (with --frames)
+  <name>_sheet.png / .json   atlas: one row per animation, uniform cells; frame tags, fps, 9-slice, unity
+  <name>_<anim>.png          one PNG per single-frame animation (UI states, icons, static sprites)
+  <name>_<anim>.gif          animated preview of every animation with 2+ frames
+  <name>_<variant>_sheet.*   recolours / effects (flash, silhouette...) of the whole sheet
+  <name>_preview.png         zoomed contact sheet for review (+ 9-slice test, variants, tileset demo map)
+  frames/...                 individual frame PNGs (with --frames)
+Tilesets (spec with "tileset"): <name>_tileset.png / .json (47-tile blob autotile) + preview.
 
 Spec format: see references/spec-format.md next to this script.
 """
 from __future__ import annotations
 
 import argparse
+import colorsys
 import json
 import math
 import os
+import shutil
 import sys
 
 try:
@@ -32,7 +38,11 @@ except ImportError:  # pragma: no cover
     sys.stderr.write("SpriteForge needs Pillow. Install it with:  python -m pip install pillow\n")
     sys.exit(2)
 
+VERSION = "0.3.0"
 MAX_SIZE = 256
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXAMPLES_DIR = os.path.join(SKILL_DIR, "examples")
+UNITY_SCRIPT = os.path.join(SKILL_DIR, "unity", "SpriteForgeImporter.cs")
 
 PALETTES = {
     # keys 0-9a-f so they can be used directly in pixel rows
@@ -43,15 +53,16 @@ PALETTES = {
 }
 HEX_KEYS = "0123456789abcdef"
 TRANSPARENT_CHARS = {".", " "}
+BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
 class SpecError(Exception):
     pass
 
 
-# ----------------------------------------------------------------------------- colors
+# ============================================================================= colours
 
-def parse_hex(s: str) -> tuple[int, int, int, int]:
+def parse_hex(s: str) -> tuple:
     h = s.lstrip("#")
     if len(h) == 3:
         h = "".join(c * 2 for c in h)
@@ -65,8 +76,37 @@ def parse_hex(s: str) -> tuple[int, int, int, int]:
     return (r, g, b, a)
 
 
-def build_palette(spec_pal) -> dict[str, tuple[int, int, int, int]]:
-    pal: dict[str, tuple[int, int, int, int]] = {}
+def to_hex(c) -> str:
+    return "#%02x%02x%02x" % c[:3]
+
+
+def hue_shift_ramp(base, steps=5, hue_shift=0.12, value_range=0.38):
+    """Hue-shifted ramp, dark -> light: shadows drift to blue/purple, highlights to yellow."""
+    if steps < 2:
+        return [base]
+    r, g, b = [v / 255 for v in base[:3]]
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    mid = (steps - 1) / 2
+    out = []
+    for i in range(steps):
+        t = (i - mid) / mid  # -1 (dark) .. 1 (light)
+        target = 0.69 if t < 0 else 0.14
+        dh = ((target - h + 0.5) % 1.0) - 0.5
+        hh = (h + dh * abs(t) * hue_shift * 2) % 1.0
+        if t < 0:
+            vv = v * (1 + value_range * t * 1.4)
+            ss = min(1.0, s * (1 + 0.25 * -t))
+        else:
+            vv = v + (1 - v) * value_range * 1.6 * t
+            ss = max(0.0, s * (1 - 0.35 * t))
+        vv = max(0.0, min(1.0, vv))
+        rr, gg, bb = colorsys.hsv_to_rgb(hh, ss, vv)
+        out.append((round(rr * 255), round(gg * 255), round(bb * 255), base[3]))
+    return out
+
+
+def build_palette(spec_pal) -> dict:
+    pal = {}
     if spec_pal is None:
         spec_pal = "sweetie16"
     if isinstance(spec_pal, str):
@@ -80,9 +120,22 @@ def build_palette(spec_pal) -> dict[str, tuple[int, int, int, int]]:
         for k, hx in zip(HEX_KEYS, PALETTES[base]):
             pal[k] = parse_hex(hx)
     for k, v in spec_pal.items():
-        if k == "$base":
+        if k in ("$base", "$ramps"):
             continue
         pal[k] = (0, 0, 0, 0) if v in (None, "transparent") else parse_hex(v)
+    for rname, rdef in (spec_pal.get("$ramps") or {}).items():
+        if not isinstance(rdef, dict) or "base" not in rdef:
+            raise SpecError(f"ramp '{rname}' needs at least {{\"base\": \"#hex\"}}")
+        bcol = pal[rdef["base"]] if rdef["base"] in pal else parse_hex(rdef["base"])
+        cols = hue_shift_ramp(bcol, int(rdef.get("steps", 5)), float(rdef.get("hue_shift", 0.12)),
+                              float(rdef.get("value_range", 0.38)))
+        chars = rdef.get("chars", "")
+        if chars and len(chars) != len(cols):
+            raise SpecError(f"ramp '{rname}': 'chars' must have exactly {len(cols)} characters")
+        for i, c in enumerate(cols):
+            pal[f"{rname}{i}"] = c
+            if chars:
+                pal[chars[i]] = c
     return pal
 
 
@@ -99,10 +152,15 @@ def color(pal, c):
     raise SpecError(f"unknown color '{c}' (not in palette and not #hex)")
 
 
-# ----------------------------------------------------------------------------- drawing
+# ============================================================================= pixel font
+# Glyph cell: 5 px wide, 11 rows: rows 0-1 accents over capitals, rows 2-8 cap height, rows 9-10 descenders.
+# Stored as (first_row, rows).
 
-# 5x7 pixel font (uppercase; lowercase is mapped to uppercase). '#' = ink.
-FONT5X7 = {k: v.split() for k, v in {
+def _rows(s):
+    return s.split()
+
+
+_CAPS = {
     "A": ".###. #...# #...# ##### #...# #...# #...#", "B": "####. #...# #...# ####. #...# #...# ####.",
     "C": ".###. #...# #.... #.... #.... #...# .###.", "D": "####. #...# #...# #...# #...# #...# ####.",
     "E": "##### #.... #.... ####. #.... #.... #####", "F": "##### #.... #.... ####. #.... #.... #....",
@@ -127,18 +185,110 @@ FONT5X7 = {k: v.split() for k, v in {
     "-": "..... ..... ..... ##### ..... ..... .....", "+": "..... ..#.. ..#.. ##### ..#.. ..#.. .....",
     "/": "....# ....# ...#. ..#.. .#... #.... #....", "%": "##..# ##..# ...#. ..#.. .#... #..## #..##",
     "(": "...#. ..#.. .#... .#... .#... ..#.. ...#.", ")": ".#... ..#.. ...#. ...#. ...#. ..#.. .#...",
-    "'": "..#.. ..#.. ..... ..... ..... ..... .....", "x": "..... #...# .#.#. ..#.. .#.#. #...# .....",
+    "'": "..#.. ..#.. ..... ..... ..... ..... .....", "×": "..... #...# .#.#. ..#.. .#.#. #...# .....",
     "<": "...#. ..#.. .#... #.... .#... ..#.. ...#.", ">": ".#... ..#.. ...#. ....# ...#. ..#.. .#...",
     "=": "..... ..... ##### ..... ##### ..... .....", "#": ".#.#. ##### .#.#. .#.#. .#.#. ##### .#.#.",
-}.items()}
+    "¡": "..#.. ..... ..#.. ..#.. ..#.. ..#.. ..#..", "¿": "..#.. ..... ..#.. .#... #.... #...# .###.",
+    '"': ".#.#. .#.#. ..... ..... ..... ..... .....", ";": "..... .##.. .##.. ..... .##.. ..#.. .#...",
+    "_": "..... ..... ..... ..... ..... ..... #####", "*": "..... #.#.# .###. ##### .###. #.#.# .....",
+    "$": "..#.. .#### #.#.. .###. ..#.# ####. ..#..", "&": ".##.. #..#. .##.. .#... #.#.# #..#. .##.#",
+}
+_LOWER = {
+    "a": "..... ..... .###. ....# .#### #...# .#### ..... .....",
+    "b": "#.... #.... ####. #...# #...# #...# ####. ..... .....",
+    "c": "..... ..... .#### #.... #.... #.... .#### ..... .....",
+    "d": "....# ....# .#### #...# #...# #...# .#### ..... .....",
+    "e": "..... ..... .###. #...# ##### #.... .###. ..... .....",
+    "f": "..##. .#... ####. .#... .#... .#... .#... ..... .....",
+    "g": "..... ..... .#### #...# #...# #...# .#### ....# .###.",
+    "h": "#.... #.... ####. #...# #...# #...# #...# ..... .....",
+    "i": "..#.. ..... .##.. ..#.. ..#.. ..#.. .###. ..... .....",
+    "j": "...#. ..... ..##. ...#. ...#. ...#. ...#. #..#. .##..",
+    "k": "#.... #.... #..#. #.#.. ##... #.#.. #..#. ..... .....",
+    "l": ".##.. ..#.. ..#.. ..#.. ..#.. ..#.. .###. ..... .....",
+    "m": "..... ..... ##.#. #.#.# #.#.# #.#.# #.#.# ..... .....",
+    "n": "..... ..... ####. #...# #...# #...# #...# ..... .....",
+    "o": "..... ..... .###. #...# #...# #...# .###. ..... .....",
+    "p": "..... ..... ####. #...# #...# #...# ####. #.... #....",
+    "q": "..... ..... .#### #...# #...# #...# .#### ....# ....#",
+    "r": "..... ..... #.##. ##..# #.... #.... #.... ..... .....",
+    "s": "..... ..... .#### #.... .###. ....# ####. ..... .....",
+    "t": ".#... .#... ####. .#... .#... .#..# ..##. ..... .....",
+    "u": "..... ..... #...# #...# #...# #..## .##.# ..... .....",
+    "v": "..... ..... #...# #...# #...# .#.#. ..#.. ..... .....",
+    "w": "..... ..... #...# #...# #.#.# #.#.# .#.#. ..... .....",
+    "x": "..... ..... #...# .#.#. ..#.. .#.#. #...# ..... .....",
+    "y": "..... ..... #...# #...# #...# #...# .#### ....# .###.",
+    "z": "..... ..... ##### ...#. ..#.. .#... ##### ..... .....",
+}
+_ACCENTS = {"acute": ["...#.", "..#.."], "grave": [".#...", "..#.."], "diaeresis": [".....", ".#.#."],
+            "tilde": [".##.#", "#..#."], "circumflex": ["..#..", ".#.#."]}
+_ACCENTED = {"á": ("a", "acute"), "à": ("a", "grave"), "ä": ("a", "diaeresis"), "â": ("a", "circumflex"),
+             "é": ("e", "acute"), "è": ("e", "grave"), "ë": ("e", "diaeresis"), "ê": ("e", "circumflex"),
+             "í": ("i", "acute"), "ì": ("i", "grave"), "ï": ("i", "diaeresis"), "î": ("i", "circumflex"),
+             "ó": ("o", "acute"), "ò": ("o", "grave"), "ö": ("o", "diaeresis"), "ô": ("o", "circumflex"),
+             "ú": ("u", "acute"), "ù": ("u", "grave"), "ü": ("u", "diaeresis"), "û": ("u", "circumflex"),
+             "ñ": ("n", "tilde"), "ã": ("a", "tilde"), "õ": ("o", "tilde")}
+
+FONT = {}
+for _k, _v in _CAPS.items():
+    FONT[_k] = (2, _rows(_v))
+for _k, _v in _LOWER.items():
+    FONT[_k] = (2, _rows(_v))
+for _k, (_base, _acc) in _ACCENTED.items():
+    FONT[_k] = (2, _ACCENTS[_acc] + _rows(_LOWER[_base])[2:])
+    _up = _k.upper()
+    FONT[_up] = (0, _ACCENTS[_acc] + _rows(_CAPS[_base.upper()]))
+FONT["ç"] = (2, _rows(_LOWER["c"])[:7] + ["..#..", ".##.."])
+FONT["Ç"] = (2, _rows(_CAPS["C"]) + ["..#..", ".##.."])
 
 
-def _glyph(ch):
-    if ch in FONT5X7:
-        return FONT5X7[ch]
-    if ch.upper() in FONT5X7:
-        return FONT5X7[ch.upper()]
-    return FONT5X7["?"]
+def glyph(ch):
+    if ch in FONT:
+        return FONT[ch]
+    if ch.upper() in FONT:
+        return FONT[ch.upper()]
+    return FONT["?"]
+
+
+def text_size(text, k, spacing):
+    return len(text) * 5 * k + max(0, len(text) - 1) * spacing * k, 7 * k
+
+
+# ============================================================================= drawing
+
+def shape_mask(img: Image.Image):
+    return img.getchannel("A").point(lambda a: 255 if a > 0 else 0)
+
+
+def round_rect(d: ImageDraw.ImageDraw, box, radius, fill=None, outline=None, width=0):
+    """Rounded rectangle without Pillow's odd-size gaps: built from rectangles and corner ellipses."""
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    if x1 < x0 or y1 < y0:
+        return
+
+    def solid(bx0, by0, bx1, by1, r, col):
+        if bx1 < bx0 or by1 < by0:
+            return
+        r = max(0, min(int(r), (bx1 - bx0 + 1) // 2, (by1 - by0 + 1) // 2))
+        if r == 0:
+            d.rectangle([bx0, by0, bx1, by1], fill=col)
+            return
+        d.rectangle([bx0 + r, by0, bx1 - r, by1], fill=col)
+        d.rectangle([bx0, by0 + r, bx1, by1 - r], fill=col)
+        e = 2 * r - 1
+        for cx, cy in ((bx0, by0), (bx1 - e, by0), (bx0, by1 - e), (bx1 - e, by1 - e)):
+            d.ellipse([cx, cy, cx + e, cy + e], fill=col)
+
+    if outline is not None and width > 0:
+        solid(x0, y0, x1, y1, radius, outline)
+        if fill is not None:
+            solid(x0 + width, y0 + width, x1 - width, y1 - width, max(0, radius - width), fill)
+        else:
+            # hollow: punch the inside back to transparent
+            solid(x0 + width, y0 + width, x1 - width, y1 - width, max(0, radius - width), (0, 0, 0, 0))
+    elif fill is not None:
+        solid(x0, y0, x1, y1, radius, fill)
 
 
 def draw_text(img: Image.Image, s: dict, pal, ctx: str):
@@ -159,8 +309,7 @@ def draw_text(img: Image.Image, s: dict, pal, ctx: str):
         x0b, y0b, x1b, y1b = d.textbbox((0, 0), text, font=font)
         tw, th = x1b - x0b, y1b - y0b
     else:
-        tw = len(text) * 5 * k + max(0, len(text) - 1) * spacing * k
-        th = 7 * k
+        tw, th = text_size(text, k, spacing)
     if "center" in s:
         cx, cy = s["center"]
         x, y = int(round(cx - tw / 2)), int(round(cy - th / 2))
@@ -178,10 +327,12 @@ def draw_text(img: Image.Image, s: dict, pal, ctx: str):
             return
         cx = ox
         for ch in text:
-            for gy, row in enumerate(_glyph(ch)):
+            first, rows = glyph(ch)
+            for gy, row in enumerate(rows):
+                yy = oy + (first + gy - 2) * k  # row 2 of the cell = top of capitals
                 for gx, c in enumerate(row):
                     if c == "#":
-                        d.rectangle([cx + gx * k, oy + gy * k, cx + gx * k + k - 1, oy + gy * k + k - 1], fill=col)
+                        d.rectangle([cx + gx * k, yy, cx + gx * k + k - 1, yy + k - 1], fill=col)
             cx += 5 * k + spacing * k
 
     if shadow:
@@ -199,16 +350,20 @@ def draw_gradient(img: Image.Image, s: dict, pal):
         a, b = color(pal, s["from"]), color(pal, s["to"])
         n = max(2, int(s.get("steps", 4)))
         cols = [tuple(int(round(a[j] + (b[j] - a[j]) * i / (n - 1))) for j in range(4)) for i in range(n)]
+    n = len(cols)
+    dither = bool(s.get("dither", False))
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ld = ImageDraw.Draw(layer)
-    for i in range(length):
-        c = cols[min(len(cols) - 1, i * len(cols) // length)]
-        if vertical:
-            ld.line([(x0, y0 + i), (x1, y0 + i)], fill=c)
-        else:
-            ld.line([(x0 + i, y0), (x0 + i, y1)], fill=c)
+    lp = layer.load()
+    W, H = img.size
+    for yy in range(max(0, y0), min(H, y1 + 1)):
+        for xx in range(max(0, x0), min(W, x1 + 1)):
+            i = (yy - y0) if vertical else (xx - x0)
+            pos = i * n / length
+            if dither:
+                pos += (BAYER4[yy % 4][xx % 4] + 0.5) / 16 - 0.5
+            lp[xx, yy] = cols[max(0, min(n - 1, int(math.floor(pos))))]
     mask = Image.new("L", img.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle([x0, y0, x1, y1], radius=int(s.get("radius", 0)), fill=255)
+    round_rect(ImageDraw.Draw(mask), [x0, y0, x1, y1], int(s.get("radius", 0)), fill=255)
     img.paste(layer, (0, 0), mask)
 
 
@@ -220,29 +375,89 @@ def draw_bevel(d: ImageDraw.ImageDraw, s: dict, pal):
     if s.get("inset"):
         light, dark = dark, light
     fill = color(pal, s["fill"])
-    d.rounded_rectangle([x0, y0, x1, y1], radius=r, fill=dark)
-    d.rounded_rectangle([x0, y0, x1 - n, y1 - n], radius=r, fill=light)
-    d.rounded_rectangle([x0 + n, y0 + n, x1 - n, y1 - n], radius=max(0, r - n), fill=fill)
+    round_rect(d, [x0, y0, x1, y1], r, fill=dark)
+    round_rect(d, [x0, y0, x1 - n, y1 - n], r, fill=light)
+    round_rect(d, [x0 + n, y0 + n, x1 - n, y1 - n], max(0, r - n), fill=fill)
     if s.get("stroke"):
-        d.rounded_rectangle([x0, y0, x1, y1], radius=r, outline=color(pal, s["stroke"]), width=int(s.get("width", 1)))
+        sw = int(s.get("width", 1))
+        ring = Image.new("L", d.im.size, 0)
+        rd = ImageDraw.Draw(ring)
+        round_rect(rd, [x0, y0, x1, y1], r, fill=255)
+        round_rect(rd, [x0 + sw, y0 + sw, x1 - sw, y1 - sw], max(0, r - sw), fill=0)
+        d.bitmap((0, 0), ring, fill=color(pal, s["stroke"]))
+
+
+LIGHT_DIRS = {"tl": (-1, -1), "t": (0, -1), "tr": (1, -1), "l": (-1, 0), "r": (1, 0),
+              "bl": (-1, 1), "b": (0, 1), "br": (1, 1)}
+DITHER_PATTERNS = {"25": lambda x, y: BAYER4[y % 4][x % 4] < 4, "50": lambda x, y: (x + y) % 2 == 0,
+                   "checker": lambda x, y: (x + y) % 2 == 0, "75": lambda x, y: BAYER4[y % 4][x % 4] < 12,
+                   "12": lambda x, y: BAYER4[y % 4][x % 4] < 2, "lines_h": lambda x, y: y % 2 == 0,
+                   "lines_v": lambda x, y: x % 2 == 0}
+
+
+def apply_shade_dither(tmp: Image.Image, s: dict, pal, ctx: str):
+    """Post-process a single shape drawn alone on tmp: dither fill, then rim shading."""
+    W, H = tmp.size
+    mask = tmp.getchannel("A").load()
+    px = tmp.load()
+    inside = lambda x, y: 0 <= x < W and 0 <= y < H and mask[x, y] > 0
+    dit = s.get("dither")
+    if isinstance(dit, dict):
+        pat = DITHER_PATTERNS.get(str(dit.get("pattern", "50")))
+        if pat is None:
+            raise SpecError(f"{ctx}: unknown dither pattern (use {', '.join(DITHER_PATTERNS)})")
+        dc = color(pal, dit["color"])
+        region = dit.get("region")  # optional [x0, y0, x1, y1] restriction
+        for y in range(H):
+            for x in range(W):
+                if mask[x, y] > 0 and pat(x, y):
+                    if region and not (region[0] <= x <= region[2] and region[1] <= y <= region[3]):
+                        continue
+                    px[x, y] = dc
+    sh = s.get("shade")
+    if sh:
+        lx, ly = LIGHT_DIRS.get(sh.get("dir", "tl"), (-1, -1))
+        light = color(pal, sh.get("light")) if sh.get("light") else None
+        dark = color(pal, sh.get("dark")) if sh.get("dark") else None
+        ls = int(sh.get("size", 1))
+        ds = int(sh.get("dark_size", ls))
+        changes = []
+        for y in range(H):
+            for x in range(W):
+                if mask[x, y] == 0:
+                    continue
+                if dark and any(not inside(x - lx * i, y - ly * i) for i in range(1, ds + 1)):
+                    changes.append((x, y, dark))
+                if light and any(not inside(x + lx * i, y + ly * i) for i in range(1, ls + 1)):
+                    changes.append((x, y, light))
+        for x, y, c in changes:
+            px[x, y] = c
 
 
 def draw_shapes(img: Image.Image, shapes, pal, where: str):
     d = ImageDraw.Draw(img)
     for i, s in enumerate(shapes or []):
         t = s.get("type")
+        ctx = f"{where}.shapes[{i}] ({t})"
+        if s.get("shade") or isinstance(s.get("dither"), dict):
+            base = {k: v for k, v in s.items() if k != "shade" and not (k == "dither" and isinstance(v, dict))}
+            tmp = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            draw_shapes(tmp, [base], pal, where)
+            apply_shade_dither(tmp, s, pal, ctx)
+            img.paste(tmp, (0, 0), shape_mask(tmp))
+            d = ImageDraw.Draw(img)
+            continue
         fill = color(pal, s.get("fill"))
         stroke = color(pal, s.get("stroke"))
         w = int(s.get("width", 1))
-        ctx = f"{where}.shapes[{i}] ({t})"
         try:
             if t == "rect":
                 x0, y0, x1, y1 = s["box"]
                 d.rectangle([x0, y0, x1, y1], fill=fill, outline=stroke, width=w if stroke else 0)
             elif t == "roundrect":
                 x0, y0, x1, y1 = s["box"]
-                d.rounded_rectangle([x0, y0, x1, y1], radius=int(s.get("radius", 2)), fill=fill,
-                                    outline=stroke, width=w if stroke else 0)
+                round_rect(d, [x0, y0, x1, y1], int(s.get("radius", 2)), fill=fill, outline=stroke,
+                           width=w if stroke else 0)
             elif t == "ellipse":
                 d.ellipse(s["box"], fill=fill, outline=stroke, width=w if stroke else 0)
             elif t == "circle":
@@ -296,8 +511,63 @@ def draw_pixels(img: Image.Image, px, pal, where: str):
                 load[X, Y] = pal[ch]
 
 
-def draw_source(size, src, pal, where):
+def nearest_palette(c, choices):
+    best, bd = None, None
+    for pc in choices:
+        dd = (c[0] - pc[0]) ** 2 * 3 + (c[1] - pc[1]) ** 2 * 4 + (c[2] - pc[2]) ** 2 * 2
+        if bd is None or dd < bd:
+            best, bd = pc, dd
+    return best
+
+
+def draw_image(img: Image.Image, spec_im, pal, where: str, base_dir: str):
+    path = spec_im.get("path")
+    if not path:
+        raise SpecError(f"{where}.image needs a 'path'")
+    full = path if os.path.isabs(path) else os.path.join(base_dir, path)
+    try:
+        src = Image.open(full).convert("RGBA")
+    except OSError as e:
+        raise SpecError(f"{where}.image: cannot open '{full}': {e}")
+    if spec_im.get("crop"):
+        src = src.crop(tuple(spec_im["crop"]))
+    if spec_im.get("size"):
+        w, h = spec_im["size"]
+        rs = {"nearest": Image.NEAREST, "box": Image.BOX, "bilinear": Image.BILINEAR,
+              "lanczos": Image.LANCZOS}.get(spec_im.get("resample", "box"), Image.BOX)
+        src = src.resize((int(w), int(h)), rs)
+    thr = int(spec_im.get("alpha_threshold", 128))
+    q = spec_im.get("quantize", True)
+    choices = None
+    if q:
+        keys = spec_im.get("keys") or [k for k, v in pal.items() if v[3] == 255]
+        try:
+            choices = [pal[k] for k in keys]
+        except KeyError as e:
+            raise SpecError(f"{where}.image.keys: unknown palette key {e}")
+        choices = list(dict.fromkeys(choices))
+    sp = src.load()
+    cache = {}
+    for y in range(src.height):
+        for x in range(src.width):
+            c = sp[x, y]
+            if c[3] < thr:
+                sp[x, y] = (0, 0, 0, 0)
+            elif choices:
+                key = c[:3]
+                if key not in cache:
+                    cache[key] = nearest_palette(c, choices)
+                sp[x, y] = cache[key]
+            else:
+                sp[x, y] = (c[0], c[1], c[2], 255)
+    ox, oy = spec_im.get("origin", [0, 0])
+    img.alpha_composite(src, (int(ox), int(oy)))
+
+
+def draw_source(size, src, pal, where, base_dir):
     layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    if src.get("image"):
+        draw_image(layer, src["image"], pal, where, base_dir)
     draw_shapes(layer, src.get("shapes"), pal, where)
     draw_pixels(layer, src.get("pixels"), pal, where)
     return layer
@@ -335,7 +605,46 @@ def outline(frame: Image.Image, mask_src: Image.Image, col, diagonal: bool) -> I
     return out
 
 
-# ----------------------------------------------------------------------------- animation
+# ============================================================================= RotSprite
+
+def scale2x(img: Image.Image) -> Image.Image:
+    """EPX / Scale2x: doubles the image while keeping pixel-art edges sharp."""
+    W, H = img.size
+    src = list(img.getdata())
+    out = [None] * (4 * W * H)
+    W2 = 2 * W
+    for y in range(H):
+        row = y * W
+        for x in range(W):
+            P = src[row + x]
+            A = src[row - W + x] if y > 0 else P
+            D = src[row + W + x] if y < H - 1 else P
+            C = src[row + x - 1] if x > 0 else P
+            B = src[row + x + 1] if x < W - 1 else P
+            e0 = A if (C == A and C != D and A != B) else P
+            e1 = B if (A == B and A != C and B != D) else P
+            e2 = C if (D == C and D != B and C != A) else P
+            e3 = D if (B == D and B != A and D != C) else P
+            o = (2 * y) * W2 + 2 * x
+            out[o], out[o + 1], out[o + W2], out[o + W2 + 1] = e0, e1, e2, e3
+    res = Image.new("RGBA", (W2, 2 * H))
+    res.putdata(out)
+    return res
+
+
+def rotsprite_source(layer: Image.Image):
+    """Returns (upscaled 8x crop, crop origin) used for RotSprite sampling, or None if empty."""
+    bb = layer.getbbox()
+    if not bb:
+        return None
+    x0, y0 = max(0, bb[0] - 1), max(0, bb[1] - 1)
+    x1, y1 = min(layer.width, bb[2] + 1), min(layer.height, bb[3] + 1)
+    crop = layer.crop((x0, y0, x1, y1))
+    up = scale2x(scale2x(scale2x(crop)))
+    return up, (x0, y0)
+
+
+# ============================================================================= animation
 
 def ease(kind: str, u: float) -> float:
     if kind == "smooth":
@@ -348,7 +657,7 @@ def ease(kind: str, u: float) -> float:
 
 
 def track_value(track, i: int, n: int, default, loop: bool, mode="linear"):
-    """track: list of per-frame values, or {"keys": [[t, v], ...], "ease": ...} / list of [t, v]."""
+    """track: per-frame list, constant, keyframes [[t, v], ...] or {"keys": [...], "ease": ...}."""
     if track is None:
         return default
     ease_kind = mode
@@ -377,7 +686,6 @@ def track_value(track, i: int, n: int, default, loop: bool, mode="linear"):
             u = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
             return v0 + (v1 - v0) * ease(ease_kind, u)
     if loop and len(keys) > 1 and isinstance(keys[0][1], (int, float)) and ease_kind != "step":
-        # wrap from last key back to first key at t = 1
         t0, v0 = keys[-1]
         t1, v1 = 1.0 + keys[0][0], keys[0][1]
         u = (t - t0) / (t1 - t0) if t1 != t0 else 0.0
@@ -404,7 +712,11 @@ def is_identity_linear(m):
     return abs(m[0][0] - 1) < 1e-9 and abs(m[1][1] - 1) < 1e-9 and abs(m[0][1]) < 1e-9 and abs(m[1][0]) < 1e-9
 
 
-def apply_matrix(layer: Image.Image, m) -> Image.Image:
+def has_rotation(m):
+    return abs(m[0][1]) > 1e-6 or abs(m[1][0]) > 1e-6
+
+
+def apply_matrix(layer: Image.Image, m, rot_src=None) -> Image.Image:
     if is_identity_linear(m):
         dx, dy = int(round(m[0][2])), int(round(m[1][2]))
         if dx == 0 and dy == 0:
@@ -421,18 +733,57 @@ def apply_matrix(layer: Image.Image, m) -> Image.Image:
     id_, ie = -d / det, a / det
     ic = -(ia * c + ib * f)
     if_ = -(id_ * c + ie * f)
+    if rot_src is not None:
+        up, (ox, oy) = rot_src
+        # sample the 8x Scale2x'd source at the inverse-mapped output pixel centre (RotSprite)
+        return up.transform(layer.size, Image.AFFINE,
+                            (8 * ia, 8 * ib, 8 * (ic - ox), 8 * id_, 8 * ie, 8 * (if_ - oy)),
+                            resample=Image.NEAREST)
     # Pillow samples at output pixel centres; coordinates are continuous (pixel i spans [i, i+1])
     return layer.transform(layer.size, Image.AFFINE, (ia, ib, ic, id_, ie, if_), resample=Image.NEAREST)
 
 
-# ----------------------------------------------------------------------------- spec
+# ============================================================================= spec
 
 def load_spec(path):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            spec = json.load(f)
     except json.JSONDecodeError as e:
         raise SpecError(f"invalid JSON: {e}")
+    except OSError as e:
+        raise SpecError(f"cannot read spec: {e}")
+    if isinstance(spec, dict):
+        spec["_dir"] = os.path.dirname(os.path.abspath(path))
+    return spec
+
+
+POST_KEYS = ("from", "flip_x", "reverse", "pingpong")
+
+
+def resolve_animations(spec):
+    raw = spec.get("animations") or {"idle": {"frames": 1, "fps": 1}}
+    out = {}
+
+    def res(name, stack=()):
+        if name in out:
+            return out[name]
+        if name not in raw:
+            raise SpecError(f"animation '{stack[-1] if stack else name}' copies unknown animation '{name}'")
+        if name in stack:
+            raise SpecError(f"animation 'from' cycle: {' -> '.join(stack + (name,))}")
+        a = raw[name]
+        if a.get("from"):
+            base = dict(res(a["from"], stack + (name,)))
+            base = {k: v for k, v in base.items() if k not in POST_KEYS}
+            base.update({k: v for k, v in a.items() if k != "from"})
+            a = base
+        out[name] = a
+        return a
+
+    for n in raw:
+        res(n)
+    return {n: out[n] for n in raw}
 
 
 def validate(spec):
@@ -447,9 +798,21 @@ def validate(spec):
     scale = spec.get("scale", 1)
     if not isinstance(scale, int) or scale < 1:
         raise SpecError("'scale' must be an integer >= 1")
-    ow, oh = size[0] * scale, size[1] * scale
-    if ow > MAX_SIZE or oh > MAX_SIZE:
-        raise SpecError(f"output size {ow}x{oh} exceeds the {MAX_SIZE}x{MAX_SIZE} limit (size x scale)")
+    ts = spec.get("tileset")
+    if ts:
+        T = ts.get("tile") if isinstance(ts, dict) else None
+        if not isinstance(T, int) or T < 2 or T % 2:
+            raise SpecError("'tileset.tile' must be an even integer (tile size in design pixels)")
+        if size != [2 * T, 3 * T]:
+            raise SpecError(f"a tileset canvas must be [2*tile, 3*tile] = [{2 * T}, {3 * T}] (RPG Maker A2 layout)")
+        if T * scale > MAX_SIZE:
+            raise SpecError(f"tile size {T * scale} exceeds the {MAX_SIZE}px limit (tile x scale)")
+    else:
+        ow, oh = size[0] * scale, size[1] * scale
+        if ow > MAX_SIZE or oh > MAX_SIZE:
+            raise SpecError(f"output size {ow}x{oh} exceeds the {MAX_SIZE}x{MAX_SIZE} limit (size x scale)")
+    if spec.get("rotation", "rotsprite") not in ("rotsprite", "nearest"):
+        raise SpecError("'rotation' must be 'rotsprite' or 'nearest'")
     pal = build_palette(spec.get("palette"))
     parts = spec.get("parts")
     if not isinstance(parts, list) or not parts:
@@ -466,7 +829,6 @@ def validate(spec):
         par = p.get("parent")
         if par and par not in ids:
             raise SpecError(f"part '{p['id']}' has unknown parent '{par}'")
-    # cycle check
     parent = {p["id"]: p.get("parent") for p in parts}
     for pid in parent:
         seen, cur = set(), pid
@@ -481,14 +843,27 @@ def validate(spec):
             raise SpecError("'nine_slice' must be [left, top, right, bottom] in design pixels")
         if ns[0] + ns[2] >= size[0] or ns[1] + ns[3] >= size[1]:
             raise SpecError("'nine_slice' borders leave no stretchable centre (left+right < width, top+bottom < height)")
-    anims = spec.get("animations") or {"idle": {"frames": 1, "fps": 1}}
+    anims = resolve_animations(spec)
     for an, a in anims.items():
+        if not all(c.isalnum() or c in "-_" for c in an):
+            raise SpecError(f"animation name '{an}' may only use letters, digits, '-' and '_'")
         n = a.get("frames")
         if not isinstance(n, int) or not 1 <= n <= 64:
             raise SpecError(f"animation '{an}': 'frames' must be an integer 1..64")
         for tid in (a.get("tracks") or {}):
             if tid not in ids:
                 raise SpecError(f"animation '{an}': track for unknown part '{tid}'")
+    for vname, mapping in (spec.get("recolors") or {}).items():
+        if not isinstance(mapping, dict):
+            raise SpecError(f"recolor '{vname}' must map palette keys to colours")
+        for k, v in mapping.items():
+            color(pal, k)
+            color(pal, v)
+    for ename, val in (spec.get("effects") or {}).items():
+        if ename not in ("flash", "silhouette", "outline_only"):
+            raise SpecError(f"unknown effect '{ename}' (flash, silhouette, outline_only)")
+        if not isinstance(val, (str, bool)):
+            raise SpecError(f"effect '{ename}' takes a colour (or true for the default)")
     return pal, anims
 
 
@@ -499,9 +874,9 @@ def render_frame(spec, pal, anim, i, cache):
     tracks = anim.get("tracks") or {}
     parts = spec["parts"]
     by_id = {p["id"]: p for p in parts}
-    world = {}
-    vis = {}
-    alpha = {}
+    rot_mode = spec.get("rotation", "rotsprite")
+    base_dir = spec.get("_dir", ".")
+    world, vis, alpha = {}, {}, {}
 
     def resolve(pid):
         if pid in world:
@@ -538,11 +913,20 @@ def render_frame(spec, pal, anim, i, cache):
             key = (pid, None)
             src, where = p, f"part '{pid}'"
         if key not in cache:
-            layer = draw_source((W, H), src, pal, where)
+            layer = draw_source((W, H), src, pal, where, base_dir)
             if p.get("mirror"):
                 layer = mirror_layer(layer, p.get("mirror_axis", (W - 1) / 2))
             cache[key] = layer
-        layer = apply_matrix(cache[key], world[pid])
+        m = world[pid]
+        rot_src = None
+        if rot_mode == "rotsprite" and has_rotation(m):
+            rkey = ("rot",) + key
+            if rkey not in cache:
+                cache[rkey] = rotsprite_source(cache[key])
+            rot_src = cache[rkey]
+            if rot_src is None:
+                continue
+        layer = apply_matrix(cache[key], m, rot_src)
         if alpha[pid] < 1:
             a = layer.getchannel("A").point(lambda x: int(x * alpha[pid]))
             layer = layer.copy()
@@ -560,24 +944,65 @@ def render_frame(spec, pal, anim, i, cache):
     return frame
 
 
-def checkerboard(w, h, cell=8):
-    bg = Image.new("RGBA", (w, h), (200, 200, 200, 255))
-    d = ImageDraw.Draw(bg)
-    for y in range(0, h, cell):
-        for x in range(0, w, cell):
-            if (x // cell + y // cell) % 2:
-                d.rectangle([x, y, x + cell - 1, y + cell - 1], fill=(160, 160, 160, 255))
-    return bg
+def post_process(frames, anim):
+    if anim.get("flip_x"):
+        frames = [f.transpose(Image.FLIP_LEFT_RIGHT) for f in frames]
+    if anim.get("reverse"):
+        frames = frames[::-1]
+    if anim.get("pingpong") and len(frames) > 2:
+        frames = frames + frames[-2:0:-1]
+    return frames
 
+
+# ============================================================================= variants (recolours, effects)
+
+def recolor_frame(img: Image.Image, cmap: dict) -> Image.Image:
+    data = []
+    for px in img.getdata():
+        dst = cmap.get(px[:3] + (255,)) if px[3] else None
+        data.append((dst[0], dst[1], dst[2], px[3]) if dst else px)
+    out = Image.new("RGBA", img.size)
+    out.putdata(data)
+    return out
+
+
+def solid_frame(img: Image.Image, col) -> Image.Image:
+    out = Image.new("RGBA", img.size)
+    out.putdata([(col[0], col[1], col[2], px[3]) if px[3] else px for px in img.getdata()])
+    return out
+
+
+def outline_only_frame(img: Image.Image, col) -> Image.Image:
+    empty = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    return outline(empty, img, col, False)
+
+
+def build_variants(spec, pal, rendered):
+    out = {}
+    for vname, mapping in (spec.get("recolors") or {}).items():
+        cmap = {}
+        for k, v in mapping.items():
+            src = color(pal, k)
+            cmap[src[:3] + (255,)] = color(pal, v)
+        out[vname] = {an: [recolor_frame(f, cmap) for f in fr] for an, fr in rendered.items()}
+    defaults = {"flash": "#ffffff", "silhouette": "#000000", "outline_only": "#ffffff"}
+    for ename, val in (spec.get("effects") or {}).items():
+        col = color(pal, val if isinstance(val, str) else defaults[ename])
+        if ename == "outline_only":
+            out[ename] = {an: [outline_only_frame(f, col) for f in fr] for an, fr in rendered.items()}
+        else:
+            out[ename] = {an: [solid_frame(f, col) for f in fr] for an, fr in rendered.items()}
+    return out
+
+
+# ============================================================================= 9-slice
 
 def nine_slice_stretch(img: Image.Image, border, tw: int, th: int) -> Image.Image:
     """Resize like a 9-slice sprite: corners fixed, edges and centre stretched (nearest)."""
     l, t, r, b = border
     W, H = img.size
-    xs_src = [0, l, W - r, W]
-    ys_src = [0, t, H - b, H]
-    xs_dst = [0, l, tw - r, tw]
-    ys_dst = [0, t, th - b, th]
+    xs_src, ys_src = [0, l, W - r, W], [0, t, H - b, H]
+    xs_dst, ys_dst = [0, l, tw - r, tw], [0, t, th - b, th]
     out = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
     for iy in range(3):
         for ix in range(3):
@@ -590,25 +1015,148 @@ def nine_slice_stretch(img: Image.Image, border, tw: int, th: int) -> Image.Imag
     return out
 
 
-def render(spec_path, out_dir=None, write_frames=False, zoom=None):
-    spec = load_spec(spec_path)
-    pal, anims = validate(spec)
+# ============================================================================= tilesets (47-tile blob autotile)
+
+N, NE, E, SE, S, SW, W_, NW = 1, 2, 4, 8, 16, 32, 64, 128
+
+
+def reduce_mask(m):
+    """Drop corner bits whose two adjacent edges are not both set (standard 47-tile blob)."""
+    if not (m & N and m & E):
+        m &= ~NE
+    if not (m & S and m & E):
+        m &= ~SE
+    if not (m & S and m & W_):
+        m &= ~SW
+    if not (m & N and m & W_):
+        m &= ~NW
+    return m
+
+
+BLOB_MASKS = sorted({reduce_mask(m) for m in range(256)})  # 47 masks
+
+
+def compose_blob_tile(src: Image.Image, T: int, mask: int) -> Image.Image:
+    """Build one tile from an RPG Maker A2-style source (2T x 3T)."""
+    h = T // 2
+    tile = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    quads = {(0, 0): (N, W_, NW), (1, 0): (N, E, NE), (0, 1): (S, W_, SW), (1, 1): (S, E, SE)}
+    for (px, py), (vb, hb, db) in quads.items():
+        v, hz, dg = bool(mask & vb), bool(mask & hb), bool(mask & db)
+        if v and hz and dg:
+            qx, qy, oy = (2 if px == 0 else 1), (2 if py == 0 else 1), T
+        elif v and hz:
+            # inner corner: quadrant (px, py) of the tile at (1, 0)
+            qx, qy, oy = 2 + px, py, 0
+        elif v:
+            qx, qy, oy = (0 if px == 0 else 3), (2 if py == 0 else 1), T
+        elif hz:
+            qx, qy, oy = (2 if px == 0 else 1), (0 if py == 0 else 3), T
+        else:
+            qx, qy, oy = (0 if px == 0 else 3), (0 if py == 0 else 3), T
+        piece = src.crop((qx * h, oy + qy * h, qx * h + h, oy + qy * h + h))
+        tile.paste(piece, (px * h, py * h))
+    return tile
+
+
+DEMO_MAP = [
+    "..............",
+    ".####.....###.",
+    ".######..####.",
+    ".##..##..##.#.",
+    ".######..####.",
+    "..####...###..",
+    "......##......",
+    "..........#...",
+]
+
+
+def render_tileset(spec, pal, out_dir, zoom):
     name = spec["name"]
-    out_dir = out_dir or os.path.join(os.path.dirname(os.path.abspath(spec_path)), f"{name}_out")
-    os.makedirs(out_dir, exist_ok=True)
-    W, H = spec["size"][0] * spec.get("scale", 1), spec["size"][1] * spec.get("scale", 1)
-    if zoom is None:
-        zoom = max(1, min(8, 160 // max(W, H)))
+    T = spec["tileset"]["tile"]
+    sc = spec.get("scale", 1)
+    anim = {"frames": 1, "fps": 1}
+    src = render_frame(dict(spec, scale=1), pal, anim, 0, {})
+    tiles = [compose_blob_tile(src, T, m) for m in BLOB_MASKS]
+    cols = int(spec["tileset"].get("columns", 8))
+    rows = math.ceil(len(tiles) / cols)
+    TS = T * sc
+    sheet = Image.new("RGBA", (cols * TS, rows * TS), (0, 0, 0, 0))
+    meta_tiles = []
+    for i, (m, t) in enumerate(zip(BLOB_MASKS, tiles)):
+        x, y = (i % cols) * TS, (i // cols) * TS
+        sheet.paste(t.resize((TS, TS), Image.NEAREST), (x, y))
+        meta_tiles.append({"index": i, "mask": m, "x": x, "y": y, "w": TS, "h": TS})
+    sheet_png = os.path.join(out_dir, f"{name}_tileset.png")
+    sheet.save(sheet_png)
+    lookup = {str(m): BLOB_MASKS.index(reduce_mask(m)) for m in range(256)}
+    with open(os.path.join(out_dir, f"{name}_tileset.json"), "w", encoding="utf-8") as f:
+        json.dump({"tiles": meta_tiles,
+                   "meta": {"app": "SpriteForge", "version": VERSION, "image": f"{name}_tileset.png",
+                            "size": {"w": sheet.width, "h": sheet.height},
+                            "tile": {"w": TS, "h": TS}, "columns": cols, "count": len(tiles),
+                            "bitmask": "8-neighbour blob: N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; "
+                                       "corner bits only count when both adjacent edges are set",
+                            "lookup": lookup, "unity": spec.get("unity")}}, f, indent=2)
+    # demo map preview
+    grid = [[c == "#" for c in row] for row in DEMO_MAP]
+    gh, gw = len(grid), len(grid[0])
+    demo = Image.new("RGBA", (gw * T, gh * T), (0, 0, 0, 0))
+    for y in range(gh):
+        for x in range(gw):
+            if not grid[y][x]:
+                continue
+            m = 0
+            for bit, dx, dy in ((N, 0, -1), (NE, 1, -1), (E, 1, 0), (SE, 1, 1), (S, 0, 1), (SW, -1, 1),
+                                (W_, -1, 0), (NW, -1, -1)):
+                X, Y = x + dx, y + dy
+                if 0 <= X < gw and 0 <= Y < gh and grid[Y][X]:
+                    m |= bit
+            demo.paste(tiles[BLOB_MASKS.index(reduce_mask(m))], (x * T, y * T))
+    z = max(1, zoom)
+    bg_col = spec["tileset"].get("preview_background")
+    bgc = color(pal, bg_col) if bg_col else None
+    demo_big = demo.resize((demo.width * z, demo.height * z), Image.NEAREST)
+    src_big = src.resize((src.width * z, src.height * z), Image.NEAREST)
+    sheet_prev = sheet.resize((sheet.width * max(1, z // sc), sheet.height * max(1, z // sc)), Image.NEAREST)
+    gap, label = 6, 14
+    pw = gap * 3 + max(demo_big.width + gap + src_big.width, sheet_prev.width)
+    ph = gap * 3 + label * 2 + max(demo_big.height, src_big.height) + sheet_prev.height
+    prev = Image.new("RGBA", (pw, ph), (40, 40, 48, 255))
+    d = ImageDraw.Draw(prev)
+    font = ImageFont.load_default()
+    d.text((gap, gap), "demo map (autotiled)  |  source (A2 layout)", fill=(235, 235, 235, 255), font=font)
+    y = gap + label
+    for img, x in ((demo_big, gap), (src_big, gap * 2 + demo_big.width)):
+        cell = Image.new("RGBA", img.size, bgc) if bgc else checkerboard(img.width, img.height, max(4, z * 2))
+        cell.alpha_composite(img)
+        prev.paste(cell, (x, y))
+    y += max(demo_big.height, src_big.height) + gap
+    d.text((gap, y), f"{len(tiles)} blob tiles", fill=(235, 235, 235, 255), font=font)
+    y += label
+    cell = checkerboard(sheet_prev.width, sheet_prev.height, 8)
+    cell.alpha_composite(sheet_prev)
+    prev.paste(cell, (gap, y))
+    prev_png = os.path.join(out_dir, f"{name}_preview.png")
+    prev.save(prev_png)
+    return {"out_dir": out_dir, "tileset": sheet_png, "preview": prev_png, "tiles": len(tiles), "tile": [TS, TS]}
 
-    cache = {}
-    rendered = {}
-    for an, a in anims.items():
-        rendered[an] = [render_frame(spec, pal, a, i, cache) for i in range(a["frames"])]
 
-    # atlas
+# ============================================================================= output
+
+def checkerboard(w, h, cell=8):
+    bg = Image.new("RGBA", (w, h), (200, 200, 200, 255))
+    d = ImageDraw.Draw(bg)
+    for y in range(0, h, cell):
+        for x in range(0, w, cell):
+            if (x // cell + y // cell) % 2:
+                d.rectangle([x, y, x + cell - 1, y + cell - 1], fill=(160, 160, 160, 255))
+    return bg
+
+
+def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     cols = max(len(f) for f in rendered.values())
-    rows = len(rendered)
-    sheet = Image.new("RGBA", (cols * W, rows * H), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (cols * W, len(rendered) * H), (0, 0, 0, 0))
     meta_frames, tags = [], []
     idx = 0
     for r, (an, frames) in enumerate(rendered.items()):
@@ -617,34 +1165,64 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
         start = idx
         for c, fr in enumerate(frames):
             sheet.paste(fr, (c * W, r * H))
-            meta_frames.append({"filename": f"{name}_{an}_{c}", "frame": {"x": c * W, "y": r * H, "w": W, "h": H},
+            meta_frames.append({"filename": f"{prefix}_{an}_{c}", "frame": {"x": c * W, "y": r * H, "w": W, "h": H},
                                 "duration": dur})
             idx += 1
         tags.append({"name": an, "from": start, "to": idx - 1, "direction": "forward", "fps": fps,
                      "loop": anims[an].get("loop", True), "row": r})
-    sheet_png = os.path.join(out_dir, f"{name}_sheet.png")
-    sheet.save(sheet_png)
-    meta = {"app": "SpriteForge", "image": f"{name}_sheet.png",
+    png = os.path.join(out_dir, f"{prefix}_sheet.png")
+    sheet.save(png)
+    meta = {"app": "SpriteForge", "version": VERSION, "image": f"{prefix}_sheet.png",
             "size": {"w": sheet.width, "h": sheet.height}, "cell": {"w": W, "h": H}, "frameTags": tags}
+    meta.update(meta_extra)
+    with open(os.path.join(out_dir, f"{prefix}_sheet.json"), "w", encoding="utf-8") as f:
+        json.dump({"frames": meta_frames, "meta": meta}, f, indent=2)
+    states = []
+    for an, frames in rendered.items():
+        if len(frames) == 1:
+            p = os.path.join(out_dir, f"{prefix}_{an}.png")
+            frames[0].save(p)
+            states.append(p)
+    return png, states
+
+
+def render(spec_path, out_dir=None, write_frames=False, zoom=None):
+    spec = load_spec(spec_path)
+    pal, anims = validate(spec)
+    name = spec["name"]
+    out_dir = out_dir or os.path.join(os.path.dirname(os.path.abspath(spec_path)), f"{name}_out")
+    os.makedirs(out_dir, exist_ok=True)
+    if spec.get("tileset"):
+        T = spec["tileset"]["tile"] * spec.get("scale", 1)
+        return render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
+    W, H = spec["size"][0] * spec.get("scale", 1), spec["size"][1] * spec.get("scale", 1)
+    if zoom is None:
+        zoom = max(1, min(8, 160 // max(W, H)))
+
+    cache = {}
+    rendered = {}
+    for an, a in anims.items():
+        rendered[an] = post_process([render_frame(spec, pal, a, i, cache) for i in range(a["frames"])], a)
+
+    meta_extra = {}
     border = None
     if spec.get("nine_slice"):
         sc = spec.get("scale", 1)
         border = [v * sc for v in spec["nine_slice"]]
-        meta["nine_slice"] = {"left": border[0], "top": border[1], "right": border[2], "bottom": border[3]}
-        meta["unity_border_LBRT"] = [border[0], border[3], border[2], border[1]]
-        meta["godot_patch_margins"] = {"left": border[0], "top": border[1], "right": border[2], "bottom": border[3]}
-    with open(os.path.join(out_dir, f"{name}_sheet.json"), "w", encoding="utf-8") as f:
-        json.dump({"frames": meta_frames, "meta": meta}, f, indent=2)
+        meta_extra["nine_slice"] = {"left": border[0], "top": border[1], "right": border[2], "bottom": border[3]}
+        meta_extra["unity_border_LBRT"] = [border[0], border[3], border[2], border[1]]
+        meta_extra["godot_patch_margins"] = dict(meta_extra["nine_slice"])
+    if spec.get("unity"):
+        meta_extra["unity"] = spec["unity"]
 
-    # single-frame animations (UI states, static sprites, icons) -> one PNG each
-    states = []
-    for an, frames in rendered.items():
-        if len(frames) == 1:
-            p = os.path.join(out_dir, f"{name}_{an}.png")
-            frames[0].save(p)
-            states.append(p)
+    sheet_png, states = write_sheet(name, rendered, anims, out_dir, W, H, meta_extra)
+    variants = build_variants(spec, pal, rendered)
+    variant_files = []
+    for vname, vr in variants.items():
+        p, st = write_sheet(f"{name}_{vname}", vr, anims, out_dir, W, H, dict(meta_extra, variant_of=name))
+        variant_files.append(p)
+        states += st
 
-    # gifs (only for real animations)
     gifs = []
     for an, frames in rendered.items():
         if len(frames) < 2:
@@ -656,7 +1234,6 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
                     loop=0 if anims[an].get("loop", True) else 1, disposal=2, optimize=False)
         gifs.append(p)
 
-    # frames
     if write_frames:
         fdir = os.path.join(out_dir, "frames")
         os.makedirs(fdir, exist_ok=True)
@@ -664,38 +1241,47 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
             for i, fr in enumerate(frames):
                 fr.save(os.path.join(fdir, f"{name}_{an}_{i:02d}.png"))
 
-    # preview contact sheet (for visual review)
+    prev_png = write_preview(name, rendered, anims, variants, border, out_dir, W, H, zoom)
+    res = {"out_dir": out_dir, "sheet": sheet_png, "preview": prev_png, "gifs": gifs, "states": states,
+           "variants": variant_files, "cell": [W, H], "animations": {an: len(f) for an, f in rendered.items()}}
+    if border:
+        res["nine_slice"] = meta_extra["nine_slice"]
+    return res
+
+
+def write_preview(name, rendered, anims, variants, border, out_dir, W, H, zoom):
     per_row = 8
     cw, ch = W * zoom, H * zoom
     label_h, gap = 14, 4
-    blocks = []
-    for an, frames in rendered.items():
-        lines = math.ceil(len(frames) / per_row)
-        blocks.append((an, frames, lines))
+    cols = max(len(f) for f in rendered.values())
+    blocks = [(an, frames, math.ceil(len(frames) / per_row)) for an, frames in rendered.items()]
     pw = gap + min(per_row, cols) * (cw + gap)
     ph = sum(label_h + lines * (ch + gap) for _, _, lines in blocks) + gap
     stretched = None
     if border:
         first = next(iter(rendered.values()))[0]
         sw, sh = int(W * 2), int(H * 1.5)
-        bz = [v * zoom for v in border]
         stretched = nine_slice_stretch(first, border, sw, sh).resize((sw * zoom, sh * zoom), Image.NEAREST)
-        # draw slice guides on a copy for review
         pw = max(pw, gap + stretched.width + gap + cw + gap)
         ph += label_h + max(stretched.height, ch) + gap
+    if variants:
+        pw = max(pw, gap + (len(variants) + 1) * (cw + gap))
+        ph += label_h + ch + gap
     prev = Image.new("RGBA", (pw, ph), (40, 40, 48, 255))
     d = ImageDraw.Draw(prev)
     font = ImageFont.load_default()
     y = gap
+
+    def cell_img(fr):
+        c = checkerboard(cw, ch, max(4, zoom * 2))
+        c.alpha_composite(fr.resize((cw, ch), Image.NEAREST))
+        return c
+
     for an, frames, lines in blocks:
         d.text((gap, y), f"{an}  ({len(frames)}f @ {anims[an].get('fps', 8)}fps)", fill=(235, 235, 235, 255), font=font)
         y += label_h
         for i, fr in enumerate(frames):
-            cx = gap + (i % per_row) * (cw + gap)
-            cy = y + (i // per_row) * (ch + gap)
-            cell = checkerboard(cw, ch, max(4, zoom * 2))
-            cell.alpha_composite(fr.resize((cw, ch), Image.NEAREST))
-            prev.paste(cell, (cx, cy))
+            prev.paste(cell_img(fr), (gap + (i % per_row) * (cw + gap), y + (i // per_row) * (ch + gap)))
         y += lines * (ch + gap)
     if stretched is not None:
         d.text((gap, y), "9-slice test: stretched to 2x width, 1.5x height  |  slice guides", fill=(235, 235, 235, 255), font=font)
@@ -703,8 +1289,7 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
         cell = checkerboard(stretched.width, stretched.height, max(4, zoom * 2))
         cell.alpha_composite(stretched)
         prev.paste(cell, (gap, y))
-        guide = checkerboard(cw, ch, max(4, zoom * 2))
-        guide.alpha_composite(next(iter(rendered.values()))[0].resize((cw, ch), Image.NEAREST))
+        guide = cell_img(next(iter(rendered.values()))[0])
         gd = ImageDraw.Draw(guide)
         l, t, r, b = [v * zoom for v in border]
         for gx in (l, cw - r):
@@ -713,49 +1298,59 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
             gd.line([(0, gy), (cw, gy)], fill=(255, 0, 255, 255))
         prev.paste(guide, (gap + stretched.width + gap, y))
         y += max(stretched.height, ch) + gap
+    if variants:
+        first_anim = next(iter(rendered))
+        d.text((gap, y), "variants: base  " + "  ".join(variants), fill=(235, 235, 235, 255), font=font)
+        y += label_h
+        prev.paste(cell_img(rendered[first_anim][0]), (gap, y))
+        for i, (vn, vr) in enumerate(variants.items()):
+            prev.paste(cell_img(vr[first_anim][0]), (gap + (i + 1) * (cw + gap), y))
     prev_png = os.path.join(out_dir, f"{name}_preview.png")
     prev.save(prev_png)
-
-    res = {"out_dir": out_dir, "sheet": sheet_png, "preview": prev_png, "gifs": gifs, "states": states,
-           "cell": [W, H], "animations": {an: len(f) for an, f in rendered.items()}}
-    if border:
-        res["nine_slice"] = meta["nine_slice"]
-    return res
+    return prev_png
 
 
-TEMPLATE = {
-    "name": "slime",
-    "size": [32, 32],
-    "scale": 1,
-    "palette": {"$base": "sweetie16"},
-    "outline": {"color": "0"},
-    "parts": [
-        {"id": "shadow", "outline": False, "shapes": [{"type": "ellipse", "box": [8, 27, 23, 30], "fill": "#00000055"}]},
-        {"id": "body", "pivot": [16, 28], "shapes": [
-            {"type": "ellipse", "box": [5, 12, 26, 28], "fill": "6"},
-            {"type": "ellipse", "box": [7, 13, 22, 23], "fill": "5"},
-            {"type": "rect", "box": [9, 15, 10, 16], "fill": "c"}]},
-        {"id": "eyes", "parent": "body", "mirror": True, "mirror_axis": 15.5,
-         "variants": [
-             {"shapes": [{"type": "rect", "box": [11, 18, 12, 20], "fill": "0"}]},
-             {"shapes": [{"type": "rect", "box": [11, 20, 12, 20], "fill": "0"}]}]}
-    ],
-    "animations": {
-        "idle": {"frames": 6, "fps": 8, "tracks": {
-            "body": {"sy": {"keys": [[0, 1], [0.5, 0.88]], "ease": "smooth"},
-                     "sx": {"keys": [[0, 1], [0.5, 1.08]], "ease": "smooth"}},
-            "eyes": {"variant": [0, 0, 0, 0, 1, 0]}}},
-        "jump": {"frames": 8, "fps": 12, "loop": True, "tracks": {
-            "body": {"y": [0, 0, -5, -9, -10, -8, -3, 0],
-                     "sy": [0.8, 1.15, 1.1, 1.0, 1.0, 1.0, 1.05, 0.8],
-                     "sx": [1.2, 0.9, 0.92, 1.0, 1.0, 1.0, 0.96, 1.2]},
-            "shadow": {"sx": [1, 1, 0.8, 0.65, 0.6, 0.7, 0.9, 1]}}}
-    }
-}
+# ============================================================================= CLI helpers
+
+def list_templates():
+    if not os.path.isdir(EXAMPLES_DIR):
+        return []
+    return sorted(os.path.splitext(f)[0] for f in os.listdir(EXAMPLES_DIR) if f.endswith(".json"))
+
+
+def write_template(kind, out):
+    src = os.path.join(EXAMPLES_DIR, f"{kind}.json")
+    if not os.path.isfile(src):
+        raise SpecError(f"unknown template '{kind}'. Available: {', '.join(list_templates())}")
+    with open(src, encoding="utf-8") as f:
+        spec = json.load(f)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    img = None
+    for p in spec.get("parts", []):
+        for srcdef in [p] + list(p.get("variants") or []):
+            if srcdef.get("image") and not os.path.isabs(srcdef["image"].get("path", "/")):
+                img = os.path.join(EXAMPLES_DIR, srcdef["image"]["path"])
+                dst = os.path.join(os.path.dirname(os.path.abspath(out)), srcdef["image"]["path"])
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(img, dst)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(spec, f, indent=2, ensure_ascii=False)
+
+
+def install_unity(project):
+    assets = os.path.join(project, "Assets")
+    if not os.path.isdir(assets):
+        raise SpecError(f"'{project}' is not a Unity project (no Assets folder)")
+    dst_dir = os.path.join(assets, "SpriteForge", "Editor")
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, "SpriteForgeImporter.cs")
+    shutil.copyfile(UNITY_SCRIPT, dst)
+    return dst
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="SpriteForge: JSON spec -> pixel-art sprites & animations")
+    ap = argparse.ArgumentParser(description="SpriteForge: JSON spec -> pixel-art sprites, animations, UI, tilesets")
+    ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("render")
     r.add_argument("spec", nargs="+", help="one or more spec files (e.g. a whole UI kit)")
@@ -765,8 +1360,14 @@ def main(argv=None):
     v = sub.add_parser("validate")
     v.add_argument("spec")
     sub.add_parser("palettes")
+    rp = sub.add_parser("ramp", help="print a hue-shifted colour ramp")
+    rp.add_argument("color")
+    rp.add_argument("--steps", type=int, default=5)
     t = sub.add_parser("template")
-    t.add_argument("out")
+    t.add_argument("args", nargs="*", help="<kind> <out.json>  (or just <out.json> for the slime)")
+    t.add_argument("--list", action="store_true")
+    u = sub.add_parser("install-unity", help="copy the Unity importer into a Unity project")
+    u.add_argument("project")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "render":
@@ -784,10 +1385,17 @@ def main(argv=None):
         elif a.cmd == "palettes":
             for nme, cols in PALETTES.items():
                 print(nme + ": " + "  ".join(f"{k}=#{c}" for k, c in zip(HEX_KEYS, cols)))
+        elif a.cmd == "ramp":
+            print("  ".join(to_hex(c) for c in hue_shift_ramp(parse_hex(a.color), a.steps)))
         elif a.cmd == "template":
-            with open(a.out, "w", encoding="utf-8") as f:
-                json.dump(TEMPLATE, f, indent=2)
-            print(a.out)
+            if a.list or not a.args:
+                print("\n".join(list_templates()))
+            else:
+                kind, out = (a.args[0], a.args[1]) if len(a.args) > 1 else ("slime", a.args[0])
+                write_template(kind, out)
+                print(out)
+        elif a.cmd == "install-unity":
+            print(install_unity(a.project))
     except SpecError as e:
         sys.stderr.write(f"SPEC ERROR: {e}\n")
         return 1

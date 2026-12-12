@@ -1,0 +1,311 @@
+{
+  "name": "topdown_hero",
+  "size": [
+    16,
+    16
+  ],
+  "scale": 3,
+  "palette": {
+    "$base": "sweetie16",
+    "s": "#f2c39a"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0.1
+    ]
+  },
+  "parts": [
+    {
+      "id": "shadow",
+      "outline": false,
+      "shapes": [
+        {
+          "type": "ellipse",
+          "box": [
+            4,
+            13,
+            11,
+            15
+          ],
+          "fill": "#00000050"
+        }
+      ]
+    },
+    {
+      "id": "leg_l",
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            6,
+            12,
+            7,
+            14
+          ],
+          "fill": "f"
+        }
+      ]
+    },
+    {
+      "id": "leg_r",
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            8,
+            12,
+            9,
+            14
+          ],
+          "fill": "f"
+        }
+      ]
+    },
+    {
+      "id": "body",
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                5,
+                8,
+                10,
+                12
+              ],
+              "fill": "9"
+            },
+            {
+              "type": "roundrect",
+              "box": [
+                4,
+                2,
+                11,
+                8
+              ],
+              "radius": 2,
+              "fill": "s"
+            },
+            {
+              "type": "rect",
+              "box": [
+                4,
+                1,
+                11,
+                3
+              ],
+              "fill": "3"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  6,
+                  5
+                ],
+                [
+                  9,
+                  5
+                ]
+              ],
+              "fill": "0"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                5,
+                8,
+                10,
+                12
+              ],
+              "fill": "8"
+            },
+            {
+              "type": "roundrect",
+              "box": [
+                4,
+                1,
+                11,
+                8
+              ],
+              "radius": 2,
+              "fill": "3"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                6,
+                8,
+                10,
+                12
+              ],
+              "fill": "9"
+            },
+            {
+              "type": "roundrect",
+              "box": [
+                5,
+                2,
+                11,
+                8
+              ],
+              "radius": 2,
+              "fill": "s"
+            },
+            {
+              "type": "rect",
+              "box": [
+                5,
+                1,
+                11,
+                3
+              ],
+              "fill": "3"
+            },
+            {
+              "type": "rect",
+              "box": [
+                5,
+                3,
+                6,
+                6
+              ],
+              "fill": "3"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  9,
+                  5
+                ]
+              ],
+              "fill": "0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "idle_down": {
+      "frames": 1,
+      "tracks": {
+        "body": {
+          "variant": 0
+        }
+      }
+    },
+    "walk_down": {
+      "frames": 4,
+      "fps": 8,
+      "tracks": {
+        "body": {
+          "variant": 0,
+          "y": [
+            0,
+            -1,
+            0,
+            -1
+          ]
+        },
+        "leg_l": {
+          "y": [
+            0,
+            -1,
+            0,
+            0
+          ]
+        },
+        "leg_r": {
+          "y": [
+            0,
+            0,
+            0,
+            -1
+          ]
+        }
+      }
+    },
+    "walk_up": {
+      "frames": 4,
+      "fps": 8,
+      "tracks": {
+        "body": {
+          "variant": 1,
+          "y": [
+            0,
+            -1,
+            0,
+            -1
+          ]
+        },
+        "leg_l": {
+          "y": [
+            0,
+            -1,
+            0,
+            0
+          ]
+        },
+        "leg_r": {
+          "y": [
+            0,
+            0,
+            0,
+            -1
+          ]
+        }
+      }
+    },
+    "walk_right": {
+      "frames": 4,
+      "fps": 8,
+      "tracks": {
+        "body": {
+          "variant": 2,
+          "y": [
+            0,
+            -1,
+            0,
+            -1
+          ]
+        },
+        "leg_l": {
+          "x": [
+            0,
+            1,
+            0,
+            -1
+          ]
+        },
+        "leg_r": {
+          "x": [
+            0,
+            -1,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "walk_left": {
+      "from": "walk_right",
+      "flip_x": true
+    }
+  }
+}

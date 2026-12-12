@@ -1,28 +1,24 @@
-name: Render examples
+name: Tests
 
 on:
   push:
   pull_request:
 
 jobs:
-  render:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install pillow
+      - run: python -m pip install -r requirements-dev.txt
       - name: Validate plugin manifests
         run: |
           python -c "import json; json.load(open('.claude-plugin/marketplace.json')); json.load(open('plugins/sprite-forge/.claude-plugin/plugin.json')); print('manifests ok')"
-      - name: Render every example
+      - name: Unit tests + golden images
+        run: python tests/test_spriteforge.py -v
+      - name: Render every example through the CLI
         run: |
           python plugins/sprite-forge/skills/sprite-forge/scripts/spriteforge.py render \
             plugins/sprite-forge/skills/sprite-forge/examples/*.json --out "$RUNNER_TEMP/out"
-      - name: Size limit is enforced
-        run: |
-          echo '{"name":"big","size":[100,100],"scale":3,"parts":[{"id":"a"}]}' > "$RUNNER_TEMP/big.json"
-          if python plugins/sprite-forge/skills/sprite-forge/scripts/spriteforge.py validate "$RUNNER_TEMP/big.json"; then
-            echo "expected a size error"; exit 1
-          fi

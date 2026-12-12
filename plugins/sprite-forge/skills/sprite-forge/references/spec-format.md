@@ -8,6 +8,11 @@
   "palette": {"$base": "sweetie16", "x": "#ff00ff"},  // or just "pico8"
   "outline": {"color": "0", "diagonal": false},       // optional auto 1px outline
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
+  "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
+  "unity": {"ppu": 32, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer
+  "recolors": {"red": {"9": "2"}},                     // optional palette-swap variants
+  "effects": {"flash": "c", "silhouette": "0"},        // optional effect variants
+  "tileset": {"tile": 16},        // optional: makes this spec an autotile tileset (see below)
   "parts": [ ... ],               // drawn in order: first = back, last = front
   "animations": { ... }           // optional; default is a single still frame "idle"
 }
@@ -20,6 +25,7 @@ Coordinates: integer pixel grid of the design canvas, (0,0) top-left, x right, y
 - `"$base"`: `sweetie16` or `pico8`, mapped to keys `0`–`9`, `a`–`f` (`0` is the darkest colour in both).
 - Any other key → `#rgb`, `#rrggbb` or `#rrggbbaa` (alpha), or `"transparent"`.
 - Keys used inside `pixels.rows` must be one character. Shapes may also use raw `#hex` colours directly.
+- `"$ramps": {"skin": {"base": "#e0a070", "steps": 5, "hue_shift": 0.12, "value_range": 0.38, "chars": "vwxyz"}}` adds hue-shifted keys `skin0` (darkest) … `skin4` (lightest); `chars` optionally also maps them to single characters for pixel rows. `base` may be a palette key.
 
 sweetie16: 0 #1a1c2c near-black · 1 #5d275d plum · 2 #b13e53 red · 3 #ef7d57 orange · 4 #ffcd75 yellow · 5 #a7f070 light green · 6 #38b764 green · 7 #257179 teal · 8 #29366f navy · 9 #3b5dc9 blue · a #41a6f6 sky · b #73eff7 cyan · c #f4f4f4 white · d #94b0c2 light grey-blue · e #566c86 grey-blue · f #333c57 dark slate
 
@@ -37,6 +43,7 @@ pico8: 0 black · 1 dark blue · 2 dark purple · 3 dark green · 4 brown · 5 d
   "mirror_axis": 15.5,           // x of the mirror axis (default: (width-1)/2)
   "shapes": [ ... ],             // vector shapes, rasterised without anti-aliasing
   "pixels": {"origin": [x, y], "rows": ["..00..", ".0660.", ...]},  // '.' or ' ' = transparent
+  "image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2]},  // optional picture, see "Image import"
   "variants": [ {"shapes": [...]}, {"pixels": {...}} ]  // optional alternative drawings, picked by a "variant" track
 }
 ```
@@ -56,12 +63,17 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `points` | `points` (single pixels) |
 | `arc` | `box`, `start`, `end` (degrees, 0 = right, clockwise), `width` |
 | `bevel` | `box`, `fill`, `light`, `dark`, `size` (bevel px, default 1), `radius`, `inset` (true = pressed look), optional `stroke` |
-| `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius` |
-| `text` | `text`, `fill`, `pos: [x, y]` (top-left) + `align` `left`/`center`/`right`, **or** `center: [x, y]`; `size` (pixel multiplier), `spacing`, `shadow` colour, `shadow_offset`; optional `font` (path to a .ttf pixel font) + `font_size` |
+| `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius`; `dither: true` (ordered dithering between bands) |
+| `text` | `text`, `fill`, `pos: [x, y]` (top of the capitals) + `align` `left`/`center`/`right`, **or** `center: [x, y]` (centres the capitals); `size` (pixel multiplier), `spacing`, `shadow` colour, `shadow_offset`; optional `font` (path to a .ttf pixel font) + `font_size` |
+
+Any shape can also take:
+
+- `"shade": {"light": c, "dark": c, "size": 1, "dark_size": 1, "dir": "tl"}`: rim lighting. Pixels within `size` of the edge facing the light get `light`; pixels within `dark_size` of the opposite edge get `dark`. `dir`: `tl t tr l r bl b br`.
+- `"dither": {"color": c, "pattern": "50", "region": [x0, y0, x1, y1]}`: overlays a pattern inside the shape. Patterns: `12`, `25`, `50`/`checker`, `75`, `lines_h`, `lines_v`.
 
 Common fields: `fill`, `stroke`, `width` (stroke width, default 1). Shapes overwrite pixels (no blending), so `"fill": "transparent"` punches holes (e.g. the hole in a gear).
 
-Built-in text font: 5×7 pixels per glyph + 1px spacing, uppercase only (lowercase is drawn as uppercase): `A–Z 0–9 . , ! ? : - + / % ( ) ' x < > = #` and space. Width = `len*5*size + (len-1)*spacing*size`, height = `7*size`.
+Built-in text font: 5 px wide, capitals 7 px tall, 1px spacing. Upper and lower case `A–Z a–z`, digits, Spanish/European accents `áéíóúàèìòùäëïöüâêîôûñãõç` (and capitals), `¿ ¡ . , ; : ! ? - + / % ( ) ' " < > = # * _ $ & ×` and space. Accents on capitals sit 2px above `pos`; descenders (g, j, p, q, y, ç) go 2px below the baseline. Width = `len*5*size + (len-1)*spacing*size`, cap height = `7*size`.
 
 ## Animations
 
@@ -88,6 +100,36 @@ Keyframe form: `[[t, value], ...]` or `{"keys": [...], "ease": "linear|smooth|in
 
 Transform order per part: scale → rotate around `pivot` → translate by (`x`, `y`) → then the parent's transform.
 
+Derived animations: `{"from": "walk", "flip_x": true}` copies another animation (frames, fps, loop, tracks; any key you add overrides it) and then post-processes the frames: `flip_x` mirrors them, `reverse` plays them backwards, `pingpong` appends the reverse (without repeating the ends).
+
+## Variants: recolours and effects
+
+- `"recolors": {"<name>": {"<palette key>": "<key or #hex>", ...}}` → `<sprite>_<name>_sheet.png/.json` (+ state PNGs). Exact colour swap of the rendered frames, so it also affects shading that used those colours.
+- `"effects": {"flash": c, "silhouette": c, "outline_only": c}` (`true` = defaults white / black / white) → hit-flash, solid silhouette and outline-only sheets with the same layout as the base sheet.
+
+The preview shows the first frame of every variant.
+
+## Tilesets
+
+```jsonc
+{"name": "grass", "size": [32, 48], "scale": 2, "tileset": {"tile": 16, "columns": 8, "preview_background": "8"}, "parts": [...]}
+```
+
+Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inner corners, rows 1–2 a 2×2 island. Output: `<name>_tileset.png` (47 blob tiles in `columns` columns), `<name>_tileset.json` with each tile's `mask` (N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; corners count only when both adjacent edges are set) and `meta.lookup` (any 8-neighbour mask 0–255 → tile index), and a preview with an autotiled demo map. Animations are ignored.
+
+## Image import
+
+```jsonc
+"image": {"path": "ref.png", "crop": [0, 0, 128, 128], "size": [24, 24], "origin": [4, 2],
+          "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"], "alpha_threshold": 128}
+```
+
+`path` is relative to the spec file. The picture is cropped, resized (`box` for photos/AI images, `nearest` for pixel art), alpha-thresholded and snapped to the nearest palette colour (or only to `keys`; `quantize: false` keeps its colours). Shapes and pixels of the same part are drawn on top.
+
+## Unity
+
+`"unity": {"ppu": 32, "pivot": [0.5, 0.06]}` is copied to `meta.unity`; the importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses it for Pixels Per Unit and the sprite pivot (0–1, bottom-left origin). Without it: PPU 100, pivot centre.
+
 ## UI states
 
 Single-frame animations are exported as separate PNGs (`<name>_<anim>.png`), which is how UI states are made:
@@ -111,4 +153,6 @@ Single-frame animations are exported as separate PNGs (`<name>_<anim>.png`), whi
 - `<name>_sheet.png` + `<name>_sheet.json`
 - `<name>_<anim>.png` for each single-frame animation (states, icons)
 - `<name>_<anim>.gif` for each animation with 2+ frames
+- `<name>_<variant>_sheet.png` + `.json` for each recolour / effect
 - `<name>_preview.png`, and `frames/` with `--frames`
+- tilesets: `<name>_tileset.png` + `.json` and `<name>_preview.png`

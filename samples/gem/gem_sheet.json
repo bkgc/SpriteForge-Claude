@@ -163,6 +163,7 @@
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "gem_sheet.png",
     "size": {
       "w": 2048,

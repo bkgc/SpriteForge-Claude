@@ -1,0 +1,14 @@
+{
+  "gem_256.json": "2048x512:61358c83ce00f3f65ba04ae60ed17292",
+  "humanoid.json": "256x224:441e07b4cbe5bc832734d588325336fd",
+  "imported_orb.json": "1024x128:d27251231e38bd4f2500f09c605e4228",
+  "potion.json": "576x96:e7a1e8d50af47554edf0706c4f23abe1",
+  "robot.json": "384x96:7c1bcd620fcb9d1fcadd074951422fd1",
+  "slime.json": "256x64:06665125576ed1e52f530a0b23eb1397",
+  "tileset_grass.json": "256x192:8a76a4ca4501fa2737aba3f82f63d467",
+  "topdown_hero.json": "192x240:c2f11bdadaa3ae75686764d0cd466df7",
+  "ui_banner.json": "1440x120:a580e003c2bba4397abbe53c64746be6",
+  "ui_button.json": "128x256:00e30ac3f4cb2e1f978c3b8cc9999004",
+  "ui_icons.json": "32x192:7b8409b3f3402da74caa090e8b08c6bd",
+  "ui_panel.json": "128x128:a7bc1d00f0e453db71d79edf21e58c36"
+}

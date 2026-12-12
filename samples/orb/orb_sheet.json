@@ -1,0 +1,108 @@
+{
+  "frames": [
+    {
+      "filename": "orb_float_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_1",
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_2",
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_3",
+      "frame": {
+        "x": 384,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_4",
+      "frame": {
+        "x": 512,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_5",
+      "frame": {
+        "x": 640,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_6",
+      "frame": {
+        "x": 768,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    },
+    {
+      "filename": "orb_float_7",
+      "frame": {
+        "x": 896,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "orb_sheet.png",
+    "size": {
+      "w": 1024,
+      "h": 128
+    },
+    "cell": {
+      "w": 128,
+      "h": 128
+    },
+    "frameTags": [
+      {
+        "name": "float",
+        "from": 0,
+        "to": 7,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      }
+    ]
+  }
+}

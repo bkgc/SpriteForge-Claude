@@ -13,6 +13,7 @@
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "panel_sheet.png",
     "size": {
       "w": 128,
