@@ -1,0 +1,367 @@
+{
+  "name": "icon",
+  "size": [
+    16,
+    16
+  ],
+  "scale": 2,
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "parts": [
+    {
+      "id": "icon",
+      "variants": [
+        {
+          "pixels": {
+            "origin": [
+              2,
+              3
+            ],
+            "rows": [
+              ".222...222.",
+              "2c222.22222",
+              "2c222222222",
+              "22222222222",
+              ".222222222.",
+              "..2222222..",
+              "...22222...",
+              "....222....",
+              ".....2....."
+            ]
+          }
+        },
+        {
+          "shapes": [
+            {
+              "type": "circle",
+              "center": [
+                8,
+                8
+              ],
+              "r": 6,
+              "fill": "3"
+            },
+            {
+              "type": "circle",
+              "center": [
+                8,
+                8
+              ],
+              "r": 5,
+              "fill": "4"
+            },
+            {
+              "type": "rect",
+              "box": [
+                7,
+                5,
+                8,
+                11
+              ],
+              "fill": "3"
+            },
+            {
+              "type": "rect",
+              "box": [
+                5,
+                5,
+                5,
+                6
+              ],
+              "fill": "c"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                6,
+                0,
+                9,
+                2
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                6,
+                13,
+                9,
+                15
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                6,
+                2,
+                9
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                13,
+                6,
+                15,
+                9
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                2,
+                2,
+                4,
+                4
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                11,
+                2,
+                13,
+                4
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                2,
+                11,
+                4,
+                13
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "rect",
+              "box": [
+                11,
+                11,
+                13,
+                13
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "ellipse",
+              "box": [
+                2,
+                2,
+                13,
+                13
+              ],
+              "fill": "d"
+            },
+            {
+              "type": "ellipse",
+              "box": [
+                3,
+                3,
+                12,
+                12
+              ],
+              "fill": "d",
+              "stroke": "e"
+            },
+            {
+              "type": "ellipse",
+              "box": [
+                5,
+                5,
+                10,
+                10
+              ],
+              "fill": "transparent"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "polygon",
+              "points": [
+                [
+                  4,
+                  2
+                ],
+                [
+                  13,
+                  8
+                ],
+                [
+                  4,
+                  14
+                ]
+              ],
+              "fill": "6"
+            },
+            {
+              "type": "line",
+              "points": [
+                [
+                  5,
+                  4
+                ],
+                [
+                  5,
+                  7
+                ]
+              ],
+              "fill": "5"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                3,
+                2,
+                6,
+                14
+              ],
+              "fill": "c"
+            },
+            {
+              "type": "rect",
+              "box": [
+                10,
+                2,
+                13,
+                14
+              ],
+              "fill": "c"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "polygon",
+              "points": [
+                [
+                  1,
+                  6
+                ],
+                [
+                  3,
+                  6
+                ],
+                [
+                  7,
+                  2
+                ],
+                [
+                  7,
+                  13
+                ],
+                [
+                  3,
+                  9
+                ],
+                [
+                  1,
+                  9
+                ]
+              ],
+              "fill": "c"
+            },
+            {
+              "type": "arc",
+              "box": [
+                4,
+                5,
+                11,
+                10
+              ],
+              "start": -50,
+              "end": 50,
+              "fill": "c",
+              "width": 2
+            },
+            {
+              "type": "arc",
+              "box": [
+                5,
+                2,
+                14,
+                13
+              ],
+              "start": -50,
+              "end": 50,
+              "fill": "c",
+              "width": 2
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "heart": {
+      "frames": 1,
+      "tracks": {
+        "icon": {
+          "variant": 0
+        }
+      }
+    },
+    "coin": {
+      "frames": 1,
+      "tracks": {
+        "icon": {
+          "variant": 1
+        }
+      }
+    },
+    "settings": {
+      "frames": 1,
+      "tracks": {
+        "icon": {
+          "variant": 2
+        }
+      }
+    },
+    "play": {
+      "frames": 1,
+      "tracks": {
+        "icon": {
+          "variant": 3
+        }
+      }
+    },
+    "pause": {
+      "frames": 1,
+      "tracks": {
+        "icon": {
+          "variant": 4
+        }
+      }
+    },
+    "sound": {
+      "frames": 1,
+      "tracks": {
+        "icon": {
+          "variant": 5
+        }
+      }
+    }
+  }
+}

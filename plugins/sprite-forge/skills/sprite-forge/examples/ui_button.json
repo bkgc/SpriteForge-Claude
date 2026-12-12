@@ -1,0 +1,163 @@
+{
+  "name": "button",
+  "size": [
+    32,
+    16
+  ],
+  "scale": 4,
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "nine_slice": [
+    4,
+    4,
+    4,
+    5
+  ],
+  "parts": [
+    {
+      "id": "bg",
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                1,
+                3,
+                30,
+                14
+              ],
+              "radius": 2,
+              "fill": "8"
+            },
+            {
+              "type": "bevel",
+              "box": [
+                1,
+                1,
+                30,
+                12
+              ],
+              "radius": 2,
+              "fill": "9",
+              "light": "a",
+              "dark": "8"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                1,
+                3,
+                30,
+                14
+              ],
+              "radius": 2,
+              "fill": "9"
+            },
+            {
+              "type": "bevel",
+              "box": [
+                1,
+                1,
+                30,
+                12
+              ],
+              "radius": 2,
+              "fill": "a",
+              "light": "b",
+              "dark": "9"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "bevel",
+              "box": [
+                1,
+                3,
+                30,
+                14
+              ],
+              "radius": 2,
+              "fill": "8",
+              "light": "9",
+              "dark": "f",
+              "inset": true
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                1,
+                3,
+                30,
+                14
+              ],
+              "radius": 2,
+              "fill": "f"
+            },
+            {
+              "type": "bevel",
+              "box": [
+                1,
+                1,
+                30,
+                12
+              ],
+              "radius": 2,
+              "fill": "e",
+              "light": "d",
+              "dark": "f"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "normal": {
+      "frames": 1,
+      "tracks": {
+        "bg": {
+          "variant": 0
+        }
+      }
+    },
+    "hover": {
+      "frames": 1,
+      "tracks": {
+        "bg": {
+          "variant": 1
+        }
+      }
+    },
+    "pressed": {
+      "frames": 1,
+      "tracks": {
+        "bg": {
+          "variant": 2
+        }
+      }
+    },
+    "disabled": {
+      "frames": 1,
+      "tracks": {
+        "bg": {
+          "variant": 3
+        }
+      }
+    }
+  }
+}

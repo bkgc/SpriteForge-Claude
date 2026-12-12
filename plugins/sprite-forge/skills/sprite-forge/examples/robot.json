@@ -1,0 +1,46 @@
+{
+  "name": "robot",
+  "size": [48, 48],
+  "palette": {"$base": "sweetie16"},
+  "outline": {"color": "0"},
+  "parts": [
+    {"id": "shadow", "outline": false, "shapes": [{"type": "ellipse", "box": [14, 43, 33, 46], "fill": "#00000050"}]},
+    {"id": "hip", "pivot": [24, 30], "shapes": []},
+    {"id": "leg_back", "parent": "hip", "pivot": [22, 30], "shapes": [
+      {"type": "rect", "box": [20, 30, 24, 40], "fill": "e"},
+      {"type": "rect", "box": [19, 40, 25, 43], "fill": "f"}]},
+    {"id": "arm_back", "parent": "torso", "pivot": [18, 20], "shapes": [
+      {"type": "rect", "box": [16, 19, 19, 31], "fill": "e"},
+      {"type": "rect", "box": [15, 31, 19, 33], "fill": "f"}]},
+    {"id": "torso", "parent": "hip", "pivot": [24, 30], "shapes": [
+      {"type": "roundrect", "box": [16, 16, 31, 31], "radius": 3, "fill": "d"},
+      {"type": "rect", "box": [16, 25, 31, 31], "fill": "e"},
+      {"type": "rect", "box": [21, 20, 26, 24], "fill": "2"},
+      {"type": "rect", "box": [22, 21, 23, 22], "fill": "3"}]},
+    {"id": "head", "parent": "torso", "pivot": [24, 16], "shapes": [
+      {"type": "line", "points": [[24, 3], [24, 7]], "fill": "f"},
+      {"type": "circle", "center": [24, 3], "r": 1, "fill": "2"},
+      {"type": "roundrect", "box": [17, 6, 31, 16], "radius": 3, "fill": "c"},
+      {"type": "rect", "box": [17, 13, 31, 16], "fill": "d"},
+      {"type": "rect", "box": [19, 9, 29, 12], "fill": "f"},
+      {"type": "rect", "box": [25, 10, 27, 11], "fill": "b"}]},
+    {"id": "leg_front", "parent": "hip", "pivot": [26, 30], "shapes": [
+      {"type": "rect", "box": [24, 30, 28, 40], "fill": "d"},
+      {"type": "rect", "box": [23, 40, 30, 43], "fill": "e"}]},
+    {"id": "arm_front", "parent": "torso", "pivot": [29, 20], "shapes": [
+      {"type": "rect", "box": [28, 19, 31, 31], "fill": "d"},
+      {"type": "rect", "box": [28, 31, 32, 33], "fill": "e"}]}
+  ],
+  "animations": {
+    "idle": {"frames": 4, "fps": 6, "tracks": {
+      "torso": {"y": [0, 0, 1, 1]},
+      "arm_front": {"rot": [0, 0, 4, 4]},
+      "arm_back": {"rot": [0, 0, -4, -4]}}},
+    "walk": {"frames": 8, "fps": 10, "tracks": {
+      "hip": {"y": [0, -1, -1, 0, 0, -1, -1, 0]},
+      "leg_front": {"rot": {"keys": [[0, 25], [0.5, -25]], "ease": "smooth"}},
+      "leg_back": {"rot": {"keys": [[0, -25], [0.5, 25]], "ease": "smooth"}},
+      "arm_front": {"rot": {"keys": [[0, -30], [0.5, 30]], "ease": "smooth"}},
+      "arm_back": {"rot": {"keys": [[0, 30], [0.5, -30]], "ease": "smooth"}}}}
+  }
+}

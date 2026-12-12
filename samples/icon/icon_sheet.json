@@ -1,0 +1,132 @@
+{
+  "frames": [
+    {
+      "filename": "icon_heart_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 125
+    },
+    {
+      "filename": "icon_coin_0",
+      "frame": {
+        "x": 0,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 125
+    },
+    {
+      "filename": "icon_settings_0",
+      "frame": {
+        "x": 0,
+        "y": 64,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 125
+    },
+    {
+      "filename": "icon_play_0",
+      "frame": {
+        "x": 0,
+        "y": 96,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 125
+    },
+    {
+      "filename": "icon_pause_0",
+      "frame": {
+        "x": 0,
+        "y": 128,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 125
+    },
+    {
+      "filename": "icon_sound_0",
+      "frame": {
+        "x": 0,
+        "y": 160,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "image": "icon_sheet.png",
+    "size": {
+      "w": 32,
+      "h": 192
+    },
+    "cell": {
+      "w": 32,
+      "h": 32
+    },
+    "frameTags": [
+      {
+        "name": "heart",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "coin",
+        "from": 1,
+        "to": 1,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "settings",
+        "from": 2,
+        "to": 2,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 2
+      },
+      {
+        "name": "play",
+        "from": 3,
+        "to": 3,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 3
+      },
+      {
+        "name": "pause",
+        "from": 4,
+        "to": 4,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 4
+      },
+      {
+        "name": "sound",
+        "from": 5,
+        "to": 5,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 5
+      }
+    ]
+  }
+}

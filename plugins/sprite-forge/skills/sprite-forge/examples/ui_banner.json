@@ -1,0 +1,19 @@
+{
+  "name": "banner",
+  "size": [80, 20],
+  "scale": 3,
+  "palette": {"$base": "sweetie16"},
+  "outline": {"color": "0"},
+  "parts": [
+    {"id": "bg", "shapes": [
+      {"type": "gradient", "box": [1, 1, 78, 18], "colors": ["4", "3", "2"], "radius": 3},
+      {"type": "line", "points": [[4, 2], [75, 2]], "fill": "c"}]},
+    {"id": "label", "pivot": [40, 10], "shapes": [
+      {"type": "text", "text": "Game Over", "center": [40, 10], "fill": "c", "shadow": "1"}]}
+  ],
+  "animations": {
+    "static": {"frames": 1},
+    "pulse": {"frames": 6, "fps": 8, "tracks": {
+      "label": {"y": {"keys": [[0, 0], [0.5, -1]], "ease": "step"}}}}
+  }
+}

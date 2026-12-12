@@ -1,0 +1,55 @@
+{
+  "frames": [
+    {
+      "filename": "panel_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "duration": 1000
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "image": "panel_sheet.png",
+    "size": {
+      "w": 128,
+      "h": 128
+    },
+    "cell": {
+      "w": 128,
+      "h": 128
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 1,
+        "loop": true,
+        "row": 0
+      }
+    ],
+    "nine_slice": {
+      "left": 28,
+      "top": 28,
+      "right": 28,
+      "bottom": 28
+    },
+    "unity_border_LBRT": [
+      28,
+      28,
+      28,
+      28
+    ],
+    "godot_patch_margins": {
+      "left": 28,
+      "top": 28,
+      "right": 28,
+      "bottom": 28
+    }
+  }
+}

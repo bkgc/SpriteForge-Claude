@@ -1,0 +1,23 @@
+{
+  "name": "sprite-forge",
+  "version": "0.2.0",
+  "description": "Create and animate pixel-art game sprites and game UI (buttons with states, 9-slice panels, icons, banners) up to 256x256 locally, with no API keys. Exports spritesheet PNG + JSON, per-state PNGs, GIFs and frames for Unity or Godot.",
+  "keywords": [
+    "gamedev",
+    "sprites",
+    "pixel-art",
+    "animation",
+    "unity",
+    "godot",
+    "ui",
+    "icons",
+    "9-slice"
+  ],
+  "author": {
+    "name": "bkgc",
+    "url": "https://github.com/bkgc"
+  },
+  "homepage": "https://github.com/bkgc/SpriteForge-Claude",
+  "repository": "https://github.com/bkgc/SpriteForge-Claude",
+  "license": "MIT"
+}

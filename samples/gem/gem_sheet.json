@@ -1,0 +1,196 @@
+{
+  "frames": [
+    {
+      "filename": "gem_float_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_1",
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_2",
+      "frame": {
+        "x": 512,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_3",
+      "frame": {
+        "x": 768,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_4",
+      "frame": {
+        "x": 1024,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_5",
+      "frame": {
+        "x": 1280,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_6",
+      "frame": {
+        "x": 1536,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_float_7",
+      "frame": {
+        "x": 1792,
+        "y": 0,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 100
+    },
+    {
+      "filename": "gem_spin_0",
+      "frame": {
+        "x": 0,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_1",
+      "frame": {
+        "x": 256,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_2",
+      "frame": {
+        "x": 512,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_3",
+      "frame": {
+        "x": 768,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_4",
+      "frame": {
+        "x": 1024,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_5",
+      "frame": {
+        "x": 1280,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_6",
+      "frame": {
+        "x": 1536,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    },
+    {
+      "filename": "gem_spin_7",
+      "frame": {
+        "x": 1792,
+        "y": 256,
+        "w": 256,
+        "h": 256
+      },
+      "duration": 83
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "image": "gem_sheet.png",
+    "size": {
+      "w": 2048,
+      "h": 512
+    },
+    "cell": {
+      "w": 256,
+      "h": 256
+    },
+    "frameTags": [
+      {
+        "name": "float",
+        "from": 0,
+        "to": 7,
+        "direction": "forward",
+        "fps": 10,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "spin",
+        "from": 8,
+        "to": 15,
+        "direction": "forward",
+        "fps": 12,
+        "loop": true,
+        "row": 1
+      }
+    ]
+  }
+}
