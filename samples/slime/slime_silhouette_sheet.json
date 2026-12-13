@@ -1,0 +1,302 @@
+{
+  "frames": [
+    {
+      "filename": "slime_silhouette_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 220
+    },
+    {
+      "filename": "slime_silhouette_idle_1",
+      "frame": {
+        "x": 44,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 180
+    },
+    {
+      "filename": "slime_silhouette_idle_2",
+      "frame": {
+        "x": 88,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 220
+    },
+    {
+      "filename": "slime_silhouette_idle_3",
+      "frame": {
+        "x": 132,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 180
+    },
+    {
+      "filename": "slime_silhouette_walk_0",
+      "frame": {
+        "x": 0,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_walk_1",
+      "frame": {
+        "x": 44,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_walk_2",
+      "frame": {
+        "x": 88,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_walk_3",
+      "frame": {
+        "x": 132,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_walk_4",
+      "frame": {
+        "x": 176,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_walk_5",
+      "frame": {
+        "x": 220,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_attack_0",
+      "frame": {
+        "x": 0,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 260
+    },
+    {
+      "filename": "slime_silhouette_attack_1",
+      "frame": {
+        "x": 44,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 60
+    },
+    {
+      "filename": "slime_silhouette_attack_2",
+      "frame": {
+        "x": 88,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "slime_silhouette_attack_3",
+      "frame": {
+        "x": 132,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_attack_4",
+      "frame": {
+        "x": 176,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_hurt_0",
+      "frame": {
+        "x": 0,
+        "y": 108,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 80
+    },
+    {
+      "filename": "slime_silhouette_hurt_1",
+      "frame": {
+        "x": 44,
+        "y": 108,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "slime_silhouette_hurt_2",
+      "frame": {
+        "x": 88,
+        "y": 108,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "slime_silhouette_death_0",
+      "frame": {
+        "x": 0,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_death_1",
+      "frame": {
+        "x": 44,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slime_silhouette_death_2",
+      "frame": {
+        "x": 88,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "slime_silhouette_death_3",
+      "frame": {
+        "x": 132,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 140
+    },
+    {
+      "filename": "slime_silhouette_death_4",
+      "frame": {
+        "x": 176,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 300
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "slime_silhouette_sheet.png",
+    "size": {
+      "w": 264,
+      "h": 180
+    },
+    "cell": {
+      "w": 44,
+      "h": 36
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "walk",
+        "from": 4,
+        "to": 9,
+        "direction": "forward",
+        "fps": 10,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "attack",
+        "from": 10,
+        "to": 14,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 2
+      },
+      {
+        "name": "hurt",
+        "from": 15,
+        "to": 17,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 3
+      },
+      {
+        "name": "death",
+        "from": 18,
+        "to": 22,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 4
+      }
+    ],
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.028
+      ]
+    },
+    "variant_of": "slime"
+  }
+}

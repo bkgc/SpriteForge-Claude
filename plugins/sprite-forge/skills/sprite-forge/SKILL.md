@@ -28,7 +28,8 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
    - `potion.json`: hue-shifted `$ramps`, `shade` rim lighting and `dither`
    - `imported_orb.json`: reference PNG converted to palette pixel art (`image`)
    - `kit_knight.json`, `kit_wizard.json`, `kit_goblin.json`, `kit_skeleton.json`, `kit_custom.json`: chibi kit characters
-   - `env_props.json`, `env_village.json`: material generators (trees, rocks, masonry, roof, decor, window, door)
+   - `kit_slime.json`, `kit_bat.json`, `kit_farmer.json`: kit monster and villager
+   - `env_props.json`, `env_village.json`, `env_farm.json`: material generators (trees, rocks, masonry, roof, decor, window, door)
    - `vfx_explosion.json`: white flash → cooling ramp → eroding violet smoke, shockwave ring, sparks
    - `vfx_fire.json`: seamless additive fire loop (S-flow tongues, looping embers)
    - `vfx_slash.json`, `vfx_hit.json`: additive impact effects (fast-in/slow-out, hollow ring, sparks)
@@ -50,7 +51,7 @@ If Pillow is missing: `python -m pip install pillow`.
 
 For RPG/top-down/side-view games that should look like a commercial asset pack (chibi character rosters, garden ruins, villages, farms), do not draw from bare rectangles. Start from these:
 
-- **Chibi characters**: `spriteforge.py kit <out.json> --preset knight` (presets: knight, soldier, warrior, wizard, rogue, archer, princess, viking, goblin, orc, skeleton). Or mix pieces: `--head soldier --top plume --body tabard --arms armor --legs armor --weapon axe --shield round --primary gold --metal steel --skin goblin --role enemy`. `kit --list` shows every piece and colour.
+- **Chibi characters**: `spriteforge.py kit <out.json> --preset knight` (classes: knight, soldier, warrior, wizard, rogue, archer, princess, viking, elf, dwarf, paladin, cleric, monk, witch, ninja, pirate, farmer, ranger; enemies: goblin, orc, skeleton, necromancer, reaper, demon; monsters with their own bodies: slime, bat, ghost, mushroom, wisp). Or mix pieces: `--head soldier --top plume --body tabard --arms armor --legs armor --weapon axe --shield round --primary gold --metal steel --skin goblin --role enemy`. `kit --list` shows every piece and colour.
   - Pieces are hand-drawn pixel maps on one 28×28 skeleton (feet on row 24, big head, 3/4 view facing right). Each piece is outlined on its own (`self_outline`), so arms and weapons keep their line over the body.
   - Colour slots (skin, hair, primary, secondary, metal) recolour through the `forge` palette ramps.
   - The kit builds idle (sub-pixel breathing), walk, jump, attack (smear; enemies get a 260 ms wind-up), hurt and death, plus flash and silhouette sheets, and it passes lint.
@@ -63,7 +64,12 @@ For RPG/top-down/side-view games that should look like a commercial asset pack (
   - `masonry`: bricks, blocks, flagstone, cobble, planks and shingles.
   - `decor`: grass tufts, tiny flowers, pebbles and sparkles, with `only_on` to keep them on grass.
   - `window` and `door`.
-  - See `env_props.json` (one of each) and `env_village.json` (a composed scene).
+  - `water`: ponds and pools whose depth follows the shore, with foam, bank and ripples (animate `phase`).
+  - `fence`: picket, rail or low stone runs.
+  - `crops`: tilled furrows with sprouts, cabbages, wheat, carrots, pumpkins or flowers.
+  - `building`: a whole 3/4 house (roof with ridge and chimney, plank/block/timber walls, windows, door, footing, shadow).
+  - `prop`: barrel, crate, pot, sack, lamp, sign, stump, well.
+  - See `env_props.json` (one of each), `env_village.json` (a composed scene) and `env_farm.json` (houses, pond, fields, fences, props).
 
 Style rules the references share (check them on every asset):
 1. **One light, top-left, everywhere.** Lit edges up/left, dark edges and creases down/right, soft semi-transparent `shadow` under everything that stands on the ground (characters, trees, rocks, walls, houses).

@@ -1,0 +1,281 @@
+{
+  "frames": [
+    {
+      "filename": "bat_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_idle_1",
+      "frame": {
+        "x": 44,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_idle_2",
+      "frame": {
+        "x": 88,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_idle_3",
+      "frame": {
+        "x": 132,
+        "y": 0,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_walk_0",
+      "frame": {
+        "x": 0,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 71
+    },
+    {
+      "filename": "bat_walk_1",
+      "frame": {
+        "x": 44,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 71
+    },
+    {
+      "filename": "bat_walk_2",
+      "frame": {
+        "x": 88,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 71
+    },
+    {
+      "filename": "bat_walk_3",
+      "frame": {
+        "x": 132,
+        "y": 36,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 71
+    },
+    {
+      "filename": "bat_attack_0",
+      "frame": {
+        "x": 0,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 260
+    },
+    {
+      "filename": "bat_attack_1",
+      "frame": {
+        "x": 44,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 60
+    },
+    {
+      "filename": "bat_attack_2",
+      "frame": {
+        "x": 88,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "bat_attack_3",
+      "frame": {
+        "x": 132,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_attack_4",
+      "frame": {
+        "x": 176,
+        "y": 72,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_hurt_0",
+      "frame": {
+        "x": 0,
+        "y": 108,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 80
+    },
+    {
+      "filename": "bat_hurt_1",
+      "frame": {
+        "x": 44,
+        "y": 108,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "bat_hurt_2",
+      "frame": {
+        "x": 88,
+        "y": 108,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "bat_death_0",
+      "frame": {
+        "x": 0,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_death_1",
+      "frame": {
+        "x": 44,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_death_2",
+      "frame": {
+        "x": 88,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 100
+    },
+    {
+      "filename": "bat_death_3",
+      "frame": {
+        "x": 132,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 120
+    },
+    {
+      "filename": "bat_death_4",
+      "frame": {
+        "x": 176,
+        "y": 144,
+        "w": 44,
+        "h": 36
+      },
+      "duration": 300
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "bat_sheet.png",
+    "size": {
+      "w": 220,
+      "h": 180
+    },
+    "cell": {
+      "w": 44,
+      "h": 36
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward",
+        "fps": 10,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "walk",
+        "from": 4,
+        "to": 7,
+        "direction": "forward",
+        "fps": 14,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "attack",
+        "from": 8,
+        "to": 12,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 2
+      },
+      {
+        "name": "hurt",
+        "from": 13,
+        "to": 15,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 3
+      },
+      {
+        "name": "death",
+        "from": 16,
+        "to": 20,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 4
+      }
+    ],
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.028
+      ]
+    }
+  }
+}

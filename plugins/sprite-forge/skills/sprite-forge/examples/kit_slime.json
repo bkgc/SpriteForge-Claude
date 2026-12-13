@@ -1,0 +1,287 @@
+{
+ "name": "slime",
+ "character": {
+  "genre": "platformer",
+  "role": "enemy",
+  "body": "creature",
+  "equipment": false,
+  "max_colors": 16,
+  "strike_frame": {
+   "attack": 1
+  }
+ },
+ "size": [
+  28,
+  28
+ ],
+ "scale": 1,
+ "margin": [
+  8,
+  8,
+  8,
+  0
+ ],
+ "palette": {
+  "$base": "forge",
+  "v": "#6b3d2e",
+  "l": "#6b3d2e",
+  "L": "#9a5f3c",
+  "w": "#9a5f3c",
+  "g": "#c5862b",
+  "G": "#f2c650",
+  "e": "#1b1424",
+  "E": "#f4efe4",
+  "b": "#ddd3bd",
+  "B": "#f6f0e0",
+  "x": "#1b1424",
+  "K": "#c06f52",
+  "k": "#eba77f",
+  "j": "#ffd6ad",
+  "h": "#3b2326",
+  "H": "#6b3d2e",
+  "I": "#9a5f3c",
+  "M": "#555a6e",
+  "N": "#8d93a8",
+  "O": "#c8cde0",
+  "Q": "#f4efe4",
+  "p": "#3f5a28",
+  "P": "#5d7a2c",
+  "R": "#84a034",
+  "s": "#3b2326",
+  "S": "#6b3d2e",
+  "T": "#9a5f3c"
+ },
+ "outline": {
+  "color": "x"
+ },
+ "unity": {
+  "ppu": 16,
+  "pivot": [
+   0.5,
+   0.028
+  ]
+ },
+ "kit": {
+  "monster": "slime",
+  "skin": "human",
+  "hair": "brown",
+  "metal": "steel",
+  "primary": "green",
+  "secondary": "brown"
+ },
+ "parts": [
+  {
+   "id": "shadow",
+   "outline": false,
+   "shapes": [
+    {
+     "type": "ellipse",
+     "box": [
+      8,
+      23,
+      20,
+      26
+     ],
+     "fill": "shadow"
+    }
+   ]
+  },
+  {
+   "id": "body",
+   "pivot": [
+    14,
+    23
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     7,
+     13
+    ],
+    "rows": [
+     "....pppppp....",
+     "..ppPPPPPPpp..",
+     ".pPPPRRPPPPPp.",
+     ".pPPRRPPPPPPp.",
+     "pPPPRPPPPPPPPp",
+     "pPPPPPPEePPEep",
+     "pPPPPPPEePPEep",
+     "pPPPPPPPPPPPPp",
+     "pPPPPPPPPPPPPp",
+     ".ppPPPPPPPPpp.",
+     "...pppppppp..."
+    ]
+   }
+  }
+ ],
+ "animations": {
+  "idle": {
+   "frames": 4,
+   "durations": [
+    220,
+    180,
+    220,
+    180
+   ],
+   "tracks": {
+    "body": {
+     "sy": [
+      1,
+      0.92,
+      0.88,
+      0.94
+     ],
+     "sx": [
+      1,
+      1.06,
+      1.1,
+      1.04
+     ]
+    }
+   }
+  },
+  "walk": {
+   "frames": 6,
+   "fps": 10,
+   "tracks": {
+    "body": {
+     "y": [
+      0,
+      -2,
+      -5,
+      -6,
+      -3,
+      0
+     ],
+     "sy": [
+      0.8,
+      1.15,
+      1.1,
+      1,
+      1.05,
+      0.85
+     ],
+     "sx": [
+      1.2,
+      0.9,
+      0.92,
+      1,
+      0.95,
+      1.15
+     ]
+    }
+   }
+  },
+  "attack": {
+   "frames": 5,
+   "loop": false,
+   "durations": [
+    260,
+    60,
+    120,
+    100,
+    100
+   ],
+   "tracks": {
+    "body": {
+     "sy": [
+      0.75,
+      1.2,
+      1,
+      0.9,
+      1
+     ],
+     "sx": [
+      1.25,
+      0.85,
+      1.05,
+      1.05,
+      1
+     ],
+     "x": [
+      -2,
+      4,
+      5,
+      2,
+      0
+     ],
+     "y": [
+      0,
+      -4,
+      -1,
+      0,
+      0
+     ]
+    }
+   }
+  },
+  "hurt": {
+   "frames": 3,
+   "loop": false,
+   "durations": [
+    80,
+    120,
+    120
+   ],
+   "tracks": {
+    "body": {
+     "sx": [
+      1.2,
+      0.9,
+      1
+     ],
+     "sy": [
+      0.8,
+      1.1,
+      1
+     ],
+     "x": [
+      -2,
+      -1,
+      0
+     ]
+    }
+   }
+  },
+  "death": {
+   "frames": 5,
+   "loop": false,
+   "durations": [
+    100,
+    100,
+    120,
+    140,
+    300
+   ],
+   "tracks": {
+    "body": {
+     "sy": [
+      0.8,
+      0.6,
+      0.4,
+      0.25,
+      0.2
+     ],
+     "sx": [
+      1.2,
+      1.35,
+      1.5,
+      1.6,
+      1.6
+     ],
+     "erode": [
+      0,
+      0.2,
+      0.45,
+      0.7,
+      0.95
+     ]
+    }
+   }
+  }
+ },
+ "effects": {
+  "flash": "B",
+  "silhouette": "x"
+ }
+}

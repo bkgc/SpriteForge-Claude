@@ -1,0 +1,349 @@
+{
+ "name": "farm",
+ "size": [
+  256,
+  192
+ ],
+ "scale": 1,
+ "palette": {
+  "$base": "forge"
+ },
+ "background": {
+  "depth": 0,
+  "role": "prop",
+  "seamless": false
+ },
+ "unity": {
+  "ppu": 16,
+  "pivot": [
+   0,
+   0
+  ]
+ },
+ "parts": [
+  {
+   "id": "scene",
+   "shapes": [
+    {
+     "type": "ground",
+     "box": [
+      0,
+      0,
+      255,
+      191
+     ],
+     "ramp": [
+      "g2",
+      "g3"
+     ],
+     "base": 0,
+     "patch": 30,
+     "dither": 0.25,
+     "seed": 4
+    },
+    {
+     "type": "water",
+     "box": [
+      10,
+      120,
+      90,
+      180
+     ],
+     "ramp": [
+      "a0",
+      "a1",
+      "a2",
+      "a3"
+     ],
+     "bank": "d1",
+     "seed": 3
+    },
+    {
+     "type": "crops",
+     "box": [
+      110,
+      110,
+      170,
+      140
+     ],
+     "soil": [
+      "d0",
+      "d1",
+      "d2"
+     ],
+     "plant": "wheat",
+     "colors": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "seed": 1
+    },
+    {
+     "type": "crops",
+     "box": [
+      180,
+      110,
+      250,
+      140
+     ],
+     "soil": [
+      "d0",
+      "d1",
+      "d2"
+     ],
+     "plant": "pumpkin",
+     "colors": [
+      "l1",
+      "l2",
+      "l3",
+      "o0",
+      "o1"
+     ],
+     "seed": 2
+    },
+    {
+     "type": "crops",
+     "box": [
+      110,
+      150,
+      170,
+      180
+     ],
+     "soil": [
+      "d0",
+      "d1",
+      "d2"
+     ],
+     "plant": "leafy",
+     "colors": [
+      "l1",
+      "l3",
+      "l4"
+     ],
+     "seed": 3
+    },
+    {
+     "type": "crops",
+     "box": [
+      180,
+      150,
+      250,
+      180
+     ],
+     "soil": [
+      "d0",
+      "d1",
+      "d2"
+     ],
+     "plant": "carrot",
+     "colors": [
+      "l1",
+      "l3",
+      "l4",
+      "r2",
+      "r3"
+     ],
+     "seed": 4
+    },
+    {
+     "type": "building",
+     "box": [
+      10,
+      10,
+      90,
+      80
+     ],
+     "roof": [
+      "r0",
+      "r1",
+      "r2",
+      "r3"
+     ],
+     "wall": [
+      "w0",
+      "w1",
+      "w2",
+      "w3"
+     ],
+     "wood": [
+      "w0",
+      "w1",
+      "w2",
+      "w3"
+     ],
+     "stone": [
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "glass": [
+      "a1",
+      "a3"
+     ],
+     "chimney": true,
+     "shadow": "shadow",
+     "knob": "o2",
+     "seed": 2
+    },
+    {
+     "type": "building",
+     "box": [
+      110,
+      10,
+      200,
+      84
+     ],
+     "wall_kind": "timber",
+     "roof": [
+      "b0",
+      "b1",
+      "b2",
+      "b3"
+     ],
+     "wall": [
+      "n1",
+      "n2",
+      "n3"
+     ],
+     "wood": [
+      "w0",
+      "w1",
+      "w2",
+      "w3"
+     ],
+     "stone": [
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "glass": [
+      "a1",
+      "a3"
+     ],
+     "windows": 3,
+     "shadow": "shadow",
+     "seed": 5
+    },
+    {
+     "type": "fence",
+     "start": [
+      110,
+      100
+     ],
+     "length": 60,
+     "kind": "picket",
+     "wood": [
+      "w1",
+      "w2",
+      "w3"
+     ],
+     "shadow": "shadow"
+    },
+    {
+     "type": "fence",
+     "start": [
+      180,
+      100
+     ],
+     "length": 70,
+     "kind": "rail",
+     "wood": [
+      "w0",
+      "w1",
+      "w3"
+     ],
+     "shadow": "shadow"
+    },
+    {
+     "type": "fence",
+     "start": [
+      10,
+      104
+     ],
+     "length": 80,
+     "kind": "stone",
+     "stone": [
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "shadow": "shadow"
+    },
+    {
+     "type": "prop",
+     "kind": "barrel",
+     "at": [
+      210,
+      30
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "crate",
+     "at": [
+      232,
+      30
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "pot",
+     "at": [
+      210,
+      50
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "sack",
+     "at": [
+      232,
+      50
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "lamp",
+     "at": [
+      210,
+      70
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "sign",
+     "at": [
+      232,
+      70
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "stump",
+     "at": [
+      210,
+      90
+     ]
+    },
+    {
+     "type": "prop",
+     "kind": "well",
+     "at": [
+      232,
+      92
+     ]
+    }
+   ]
+  }
+ ],
+ "animations": {
+  "idle": {
+   "frames": 1,
+   "tracks": {}
+  }
+ }
+}

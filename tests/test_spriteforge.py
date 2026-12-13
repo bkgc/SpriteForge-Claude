@@ -446,6 +446,28 @@ class TestAssetPack(unittest.TestCase):
             self.assertEqual(sf.lint(s, pal, anims, rendered), [], preset)
         with self.assertRaises(ValueError):
             sfkit.compose("x", head="nope")
+        for kind in sfkit.MONSTERS:
+            m = sfkit.compose(kind, kind)
+            pal, anims = sf.validate(m)
+            rendered = {an: sf.anim_frames(m, pal, a, {}) for an, a in anims.items()}
+            self.assertEqual(sf.lint(m, pal, anims, rendered), [], kind)
+
+    def test_farm_generators(self):
+        pal = sf.build_palette({"$base": "forge"})
+        shapes = [{"type": "water", "box": [2, 2, 30, 20], "ramp": ["a0", "a1", "a2", "a3"], "bank": "d1"},
+                  {"type": "crops", "box": [34, 2, 62, 20], "soil": ["d0", "d1", "d2"], "plant": "wheat",
+                   "colors": ["o0", "o1", "o2"]},
+                  {"type": "fence", "start": [2, 30], "length": 28, "wood": ["w1", "w2", "w3"]},
+                  {"type": "building", "box": [2, 34, 40, 63], "roof": ["r0", "r1", "r2", "r3"], "wall": ["w0", "w1", "w2"],
+                   "wood": ["w0", "w1", "w2", "w3"], "stone": ["s1", "s2", "s3"], "glass": ["a1", "a3"], "chimney": True},
+                  {"type": "prop", "kind": "barrel", "at": [52, 60]}]
+        img = Image.new("RGBA", (64, 64))
+        sf.draw_shapes(img, shapes, pal, "t")
+        cols = [c for _, c in img.getcolors(4096)]
+        for k in ("a0", "o1", "r3", "w2"):
+            self.assertIn(pal[k], cols, k)
+        with self.assertRaises(Exception):  # SpecError naming the bad prop
+            sf.draw_shapes(img, [{"type": "prop", "kind": "rocket", "at": [1, 1]}], pal, "t")
 
     def test_self_outline_keeps_internal_line(self):
         s = spec(size=[12, 12], outline={"color": "0"}, parts=[

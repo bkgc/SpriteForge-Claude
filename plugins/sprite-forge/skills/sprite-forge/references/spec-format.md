@@ -81,6 +81,11 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `decor` | `box`, `kind` tuft/flower/pebble/sparkle, `colors`, `count`, `spacing`, `only_on` (colours it may cover), `seed` |
 | `window` | `box`, `frame` (3), `glass` (2+) |
 | `door` | `box`, `wood` (3–4), `arch`, `knob`, `metal`, `seed` |
+| `water` | `box`, `ramp` [deep, mid, light, (foam)], `shape` pond/rect, `bank`, `shallow` (px), `lobes`, `ripples`, `phase`, `seed` |
+| `fence` | `start` [x, y], `length`, `kind` picket/rail/stone, `height`, `spacing`, `wood` or `stone` (ramp), `shadow` |
+| `crops` | `box`, `soil` [dark, mid, light], `plant` sprout/leafy/wheat/carrot/pumpkin/flower, `colors` (plant ramp + fruit colours), `row`, `spacing`, `seed` |
+| `building` | `box`, `roof`, `wall`, `wood`, `stone` (ramps), `glass`, `wall_kind` planks/blocks/timber, `roof_height`, `windows`, `door_at`, `door_width`, `chimney`, `arch`, `knob`, `shadow`, `tile`, `seed` |
+| `prop` | `at` [x, y] ground point, `kind` barrel/crate/pot/sack/lamp/sign/stump/well, optional `wood`, `metal`, `clay`, `stone`, `cloth`, `glow`, `water`, `shadow` |
 | `ridge` | `base` (y of the line), `amp`, `octaves` ([[cycles per width, weight], ...]), `seed`, `fill`, `bottom`, `highlight` (+ `highlight_every`), `trees` {`spacing`, `jitter`, `height` [min,max], `width` [min,max], `shape` pine/round, `sway`, `fill`, `seed`}: seamless silhouette (mountains, hills, tree lines, cloud banks); wraps horizontally |
 | `scatter` | `box`, `count`, `seed`, `fill`, `bright`, `period` (3), `phase`, `twinkle`: stars/specks that wrap; every `period`-th one is a 3 px plus, so `phase` variants twinkle |
 | `smear` | `center`, `r` (outer radius), `inner` (inner radius), `start` (trailing end), `end` (leading end) in degrees, `taper` (default true: thin at `start`) — a crescent motion smear |
@@ -167,7 +172,8 @@ Particles (part field `particles`, drawn every frame in the cell, unaffected by 
 
 - `"palette": {"$base": "forge"}` loads named material ramps (`g0..g4` grass, `l0..l5` leaves, `s0..s4` stone, `w0..w3` wood, `r0..r3` roof, `a0..a3` water, `k0..k3` skin, `m0..m4` metal, `o0..o2` gold, `c0..c3` red, `b0..b3` blue, `p0..p3` purple, `d0..d3` dirt, `n0..n3` bone, `e0..e3` goblin, `ink`, `wh`, `shadow` = translucent ink). Add single-character aliases for `pixels` rows.
 - Part field `"self_outline": true` outlines that part on its own, after its transform, with the spec outline colour, so it keeps a line where it overlaps other parts. Lint skips the "doubles" check for such specs.
-- `spriteforge.py kit <out.json> [--preset P] [--head --top --body --arms --legs --weapon --shield --skin --hair --primary --secondary --metal --role --name]` writes a complete chibi spec (`kit --list` for the options). The spec records its choices under `"kit"`.
+- `spriteforge.py kit <out.json> [--preset P] [--head --top --body --arms --legs --weapon --shield --skin --hair --primary --secondary --metal --role --name]` writes a complete chibi spec (`kit --list` for the options). The spec records its choices under `"kit"`. Monster presets (slime, bat, ghost, mushroom, wisp) accept the colour options.
+- Character fields used by the kit: `"body": "creature"` (whole-body lunges and floating bobs, so lint skips the smear and head-bob rules), `"max_colors"` (raise the 12-colour hint), `"strike_frame": {"attack": 1}` (mark the hit frame instead of guessing it from the widest frame).
 
 ## Character block and layers
 

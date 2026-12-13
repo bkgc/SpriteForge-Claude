@@ -527,7 +527,7 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
             else:
                 raise SpecError(f"{ctx}: unknown shape type '{t}' (rect, roundrect, ellipse, circle, "
                                 "polygon, line, points, arc, smear, blob, ridge, scatter, foliage, tree, rock, masonry, decor, "
-                                "window, door, bevel, gradient, text)")
+                                "window, door, water, fence, crops, building, prop, bevel, gradient, text)")
         except KeyError as e:
             raise SpecError(f"{ctx}: missing field {e}")
         except (TypeError, ValueError) as e:
@@ -1830,6 +1830,8 @@ def lint_character(spec, pal, anims, frames, spec_txt, used_colours):
         widths = [(b[2] - b[0]) if b else 0 for b in _bbox_frames(frames[an])]
         # strike pose = the widest frame after the first one (frame 0 may be a wind-up)
         strike = 1 + widths[1:].index(max(widths[1:])) if "jump" not in an and "dash" not in an else 1
+        if isinstance(ch.get("strike_frame"), dict) and an in ch["strike_frame"]:
+            strike = int(ch["strike_frame"][an])  # the author marks the hit frame explicitly
         t = sum(durs[:strike])
         if role == "player" and t > 120:
             warns.append(f"{an}: the player's action reaches its strike pose after {t} ms; respond on the first "
@@ -1838,7 +1840,7 @@ def lint_character(spec, pal, anims, frames, spec_txt, used_colours):
             warns.append(f"{an}: an enemy attack telegraphs for only {t} ms; give it 200+ ms of readable "
                          "anticipation (wind-up hold) so the player can react")
         if genre in ("platformer", "brawler") and any(w in an for w in ("attack", "slash", "punch", "kick", "combo")):
-            if '"smear"' not in spec_txt and genre == "platformer":
+            if '"smear"' not in spec_txt and genre == "platformer" and ch.get("body") != "creature":
                 warns.append(f"{an}: add a 1-frame smear (light trail) on the swing to sell the speed")
             if genre == "brawler" and max(durs) < 2 * sorted(durs)[len(durs) // 2]:
                 warns.append(f"{an}: hold the impact frame (hitstop, 2-3x the other frames) so hits land with weight; "
@@ -1853,7 +1855,7 @@ def lint_character(spec, pal, anims, frames, spec_txt, used_colours):
     for an in has("idle", "guard", "breath"):
         tops = [b[1] for b in _bbox_frames(frames[an]) if b]
         trk = json.dumps(anims[an].get("tracks") or {})
-        if genre != "topdown" and tops and max(tops) - min(tops) >= 1 and '"shade"' not in trk \
+        if genre != "topdown" and ch.get("body") != "creature" and tops and max(tops) - min(tops) >= 1 and '"shade"' not in trk \
                 and '"variant"' not in trk and genre != "brawler":
             warns.append(f"{an}: the whole head bobs {max(tops) - min(tops)} px; for a soft breath, shift chest/eye pixels "
                          "one ramp step with a 'shade' track (sub-pixel) and keep the head still or move it rarely")

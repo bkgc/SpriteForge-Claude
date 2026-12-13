@@ -11,6 +11,11 @@ separately still match. They are shape types in a spec:
   decor     grass tufts, tiny flowers, pebbles, sparkles scattered with even spacing
   window    framed window with mullions and a glass glint
   door      plank door with frame, hinges and knob
+  water     pond / pool / river with bank shadow, foam and ripples (phase for animation)
+  fence     picket, rail or low stone fence runs
+  crops     tilled furrows with sprouts, cabbages, wheat, carrots, pumpkins or flowers
+  building  3/4 house: roof, chimney, plank / block / timber walls, windows, door, footing
+  prop      barrel, crate, pot, sack, lamp, sign, stump, well
 """
 from __future__ import annotations
 
@@ -555,5 +560,375 @@ def door(img, s, col):
     d.point((x1 - 2, (y0 + y1) // 2 + 1), fill=knob)
 
 
+
+# ----------------------------------------------------------------------------- water, fences, crops
+
+def water(img, s, col):
+    """Pond, river or pool seen from above. `shape`: pond (lobed oval in `box`) or rect. Deep colour
+    toward the middle, the far bank casts a dark band on the top edge, a light foam line on the near
+    shore, and short ripple glints that slide with `phase` (animate it 0..3 with variants for a loop).
+    ramp: [deep, mid, light, foam]; bank: colour of the ground lip around it."""
+    W, H = img.size
+    x0, y0, x1, y1 = s["box"]
+    ramp = _ramp(s, col, min_len=3)
+    deep, mid, light = ramp[0], ramp[1], ramp[2]
+    foam = ramp[3] if len(ramp) > 3 else light
+    rnd = random.Random(s.get("seed", 1))
+    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    R = _lobed_radius(rnd, 1.0, int(s.get("lobes", 5)), float(s.get("jitter", 0.1)))
+    pond = s.get("shape", "pond") == "pond"
+
+    def inside(x, y):
+        if not (x0 <= x <= x1 and y0 <= y <= y1):
+            return False
+        if not pond:
+            return True
+        dx, dy = (x - cx) / rx, (y - cy) / ry
+        return math.hypot(dx, dy) <= R(math.atan2(dy, dx))
+    mask = {(x, y) for y in range(max(0, y0), min(H, y1 + 1)) for x in range(max(0, x0), min(W, x1 + 1)) if inside(x, y)}
+    px = img.load()
+    bank = col(s["bank"]) if s.get("bank") else None
+    # distance from the shore (BFS), so depth follows the outline instead of a perfect circle
+    dist, frontier = {}, [p for p in mask if any(q not in mask for q in
+                                                  ((p[0] + 1, p[1]), (p[0] - 1, p[1]), (p[0], p[1] + 1), (p[0], p[1] - 1)))]
+    for p in frontier:
+        dist[p] = 0
+    while frontier:
+        nxt = []
+        for (x, y) in frontier:
+            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if q in mask and q not in dist:
+                    dist[q] = dist[(x, y)] + 1
+                    nxt.append(q)
+        frontier = nxt
+    band = int(s.get("shallow", max(3, min(rx, ry) * 0.3)))
+    for (x, y) in mask:
+        up = sum(1 for k in range(1, 4) if (x, y - k) not in mask)
+        dd = dist[(x, y)]
+        c = deep if dd > band else mid
+        if dd == band and (x + y) % 2 == 0:
+            c = deep  # dithered depth edge
+        if up:
+            c = deep  # shadow of the far bank
+        if (x, y + 1) not in mask:
+            c = foam  # near-shore foam line
+        elif (x, y + 2) not in mask:
+            c = light
+        px[x, y] = c
+    ph = int(s.get("phase", 0))
+    pts = sorted(mask)
+    for _ in range(int(s.get("ripples", max(3, len(mask) // 90)))):
+        if not pts:
+            break
+        x, y = rnd.choice(pts)
+        ln = rnd.randint(2, 4)
+        for i in range(ln):
+            X = x + i + ph
+            if (X, y) in mask and (X, y + 1) in mask and (X, y - 1) in mask:
+                px[X, y] = light
+    if bank:
+        for (x, y) in mask:
+            for X, Y in ((x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)):
+                if (X, Y) not in mask and 0 <= X < W and 0 <= Y < H:
+                    px[X, Y] = bank
+
+
+def fence(img, s, col):
+    """Fence run from `start` [x, y] (bottom of the first post) along +x for `length` px.
+    kind: picket (pointed boards), rail (posts + two rails), stone (low stone wall with caps).
+    wood: [dark, mid, light]; outline: ink colour; shadow: translucent colour drawn under it."""
+    W, H = img.size
+    x0, yb = s["start"]
+    L = int(s["length"])
+    kind = s.get("kind", "picket")
+    h = int(s.get("height", 9))
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    if kind == "stone":
+        sub = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        masonry(sub, {"box": [x0, yb - h + 2, x0 + L - 1, yb], "kind": "blocks", "size": [6, 4],
+                      "ramp": s["stone"], "mortar": s["stone"][0], "seed": s.get("seed", 1)}, col)
+        layer.alpha_composite(sub)
+        st = _ramp(s, col, "stone")
+        d.rectangle([x0, yb - h, x0 + L - 1, yb - h + 1], fill=st[-1])
+    else:
+        wd = _ramp(s, col, "wood")
+        sp = int(s.get("spacing", 4 if kind == "picket" else 12))
+        if kind == "rail":
+            for yy in (yb - h + 2, yb - h // 2):
+                d.rectangle([x0, yy, x0 + L - 1, yy + 1], fill=wd[1])
+                d.line([x0, yy, x0 + L - 1, yy], fill=wd[2])
+        else:
+            d.rectangle([x0, yb - h + 3, x0 + L - 1, yb - h + 3], fill=wd[0])
+            d.rectangle([x0, yb - 3, x0 + L - 1, yb - 3], fill=wd[0])
+        x = x0
+        while x <= x0 + L - 2:
+            top = yb - h - (1 if kind == "rail" else 0)
+            d.rectangle([x, top, x + 1, yb], fill=wd[1])
+            d.line([x, top, x, yb], fill=wd[2])
+            if kind == "picket":
+                d.point((x, top - 1), fill=wd[2])
+            x += sp
+    _edge_outline(layer, col(s.get("outline", "ink")))
+    if s.get("shadow"):
+        sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rectangle([x0 + 1, yb + 1, x0 + L, yb + 2], fill=col(s["shadow"]))
+        img.alpha_composite(sh)
+    img.alpha_composite(layer)
+
+
+def crops(img, s, col):
+    """Tilled field in `box`: soil furrows (soil: [dark, mid, light]) with a plant every `spacing` px.
+    plant: sprout, leafy (cabbage/lettuce), wheat, carrot, pumpkin, flower. colors: plant colours
+    dark -> light (+ fruit colours for pumpkin/carrot)."""
+    W, H = img.size
+    x0, y0, x1, y1 = s["box"]
+    soil = _ramp(s, col, "soil")
+    pc = [col(c) for c in s["colors"]]
+    rnd = random.Random(s.get("seed", 1))
+    rowh = int(s.get("row", 6))
+    sp = int(s.get("spacing", 6))
+    plant = s.get("plant", "sprout")
+    px = img.load()
+
+    def put(x, y, c):
+        if 0 <= x < W and 0 <= y < H:
+            px[x, y] = c
+    for y in range(y0, y1 + 1):
+        k = (y - y0) % rowh
+        for x in range(x0, x1 + 1):
+            c = soil[1]
+            if k == 0:
+                c = soil[2]   # furrow ridge catches the light
+            elif k == rowh - 1:
+                c = soil[0]   # furrow shadow
+            elif rnd.random() < 0.05:
+                c = soil[0]
+            put(x, y, c)
+    for ry in range(y0 + rowh - 2, y1 + 1, rowh):
+        for x in range(x0 + sp // 2, x1 - 1, sp):
+            x_ = x + rnd.randint(-1, 1)
+            dk, md, lt = pc[0], pc[min(1, len(pc) - 1)], pc[min(2, len(pc) - 1)]
+            if plant == "sprout":
+                for p_, c in (((x_, ry), dk), ((x_ - 1, ry - 1), md), ((x_ + 1, ry - 1), lt), ((x_, ry - 1), md)):
+                    put(*p_, c)
+            elif plant == "leafy":
+                for dx in range(-2, 3):
+                    for dy in range(-3, 1):
+                        if abs(dx) + abs(dy + 1.5) <= 3:
+                            put(x_ + dx, ry + dy, md if dx + dy < 0 else dk)
+                put(x_ - 1, ry - 2, lt)
+                put(x_, ry - 1, lt)
+            elif plant == "wheat":
+                for i, dx in enumerate((-1, 0, 1)):
+                    hgt = 5 + (i == 1)
+                    for dy in range(hgt):
+                        put(x_ + dx, ry - dy, md if dy < hgt - 2 else lt)
+                    put(x_ + dx, ry, dk)
+            elif plant == "carrot":
+                for p_, c in (((x_, ry - 3), lt), ((x_ - 1, ry - 2), md), ((x_ + 1, ry - 2), md), ((x_, ry - 2), dk)):
+                    put(*p_, c)
+                put(x_, ry - 1, pc[-1])
+                put(x_, ry, pc[-2] if len(pc) > 3 else pc[-1])
+            elif plant == "pumpkin":
+                fr = pc[3:] or [pc[-1]]
+                for dx in range(-2, 3):
+                    for dy in range(-3, 1):
+                        if (dx * dx) / 6.5 + ((dy + 1.5) ** 2) / 3 <= 1:
+                            put(x_ + dx, ry + dy, fr[-1] if dx < 0 and dy < -1 else fr[0])
+                put(x_ - 1, ry - 2, fr[-1])
+                put(x_, ry - 4, md)
+                put(x_ + 1, ry - 4, lt)
+            elif plant == "flower":
+                put(x_, ry, dk)
+                put(x_, ry - 1, md)
+                for p_ in ((x_ - 1, ry - 2), (x_ + 1, ry - 2), (x_, ry - 3)):
+                    put(*p_, pc[-1])
+                put(x_, ry - 2, lt)
+            else:
+                raise ValueError(f"unknown plant '{plant}' (sprout, leafy, wheat, carrot, pumpkin, flower)")
+
+
+# ----------------------------------------------------------------------------- buildings and props
+
+def building(img, s, col):
+    """Top-down 3/4 house in `box`: roof (upper part, shingles with a lit ridge, dark eaves and gable
+    edges, optional chimney), front wall (planks, blocks or timber-framed plaster) on a stone footing,
+    windows, a door and a soft shadow. roof/wall/wood/stone are ramps; glass: [dark, light]."""
+    W, H = img.size
+    x0, y0, x1, y1 = s["box"]
+    rnd = random.Random(s.get("seed", 1))
+    roof_h = int(s.get("roof_height", round((y1 - y0) * 0.55)))
+    ry1 = y0 + roof_h
+    ink = col(s.get("outline", "ink"))
+    d = ImageDraw.Draw(img)
+    if s.get("shadow"):
+        sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rectangle([x0 + 3, y1 - 1, x1 + 4, y1 + 4], fill=col(s["shadow"]))
+        img.alpha_composite(sh)
+    wall = s.get("wall_kind", "planks")
+    wy0 = ry1 + 1
+    d.rectangle([x0 + 2, wy0, x1 - 2, y1], fill=ink)
+    sub = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    if wall == "timber":
+        pl = _ramp(s, col, "wall")
+        wd = _ramp(s, col, "wood")
+        ImageDraw.Draw(sub).rectangle([x0 + 3, wy0, x1 - 3, y1 - 4], fill=pl[1])
+        dd = ImageDraw.Draw(sub)
+        for yy in range(wy0, y1 - 3):  # plaster texture
+            for xx in range(x0 + 3, x1 - 2):
+                if rnd.random() < 0.05:
+                    sub.putpixel((xx, yy), pl[0] if rnd.random() < 0.5 else pl[2])
+        bx = x0 + 3
+        step = int(s.get("beam_spacing", 12))
+        while bx <= x1 - 3:
+            dd.rectangle([bx, wy0, bx + 1, y1 - 4], fill=wd[1])
+            dd.line([bx, wy0, bx, y1 - 4], fill=wd[2])
+            if bx + step <= x1 - 3 and rnd.random() < 0.5:
+                dd.line([bx + 2, y1 - 5, bx + step - 1, wy0 + 2], fill=wd[1])
+            bx += step
+        dd.rectangle([x0 + 3, wy0, x1 - 3, wy0 + 1], fill=wd[1])
+        dd.rectangle([x0 + 3, (wy0 + y1 - 4) // 2, x1 - 3, (wy0 + y1 - 4) // 2], fill=wd[0])
+    else:
+        masonry(sub, {"box": [x0 + 3, wy0, x1 - 3, y1 - 4], "kind": "planks" if wall == "planks" else "blocks",
+                      "dir": "v", "size": [5, 5] if wall == "planks" else [8, 5], "nails": False,
+                      "ramp": s["wall"], "mortar": s["wall"][0] if wall != "planks" else None,
+                      "seed": s.get("seed", 1)}, col)
+    img.alpha_composite(sub)
+    sub = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    masonry(sub, {"box": [x0 + 2, y1 - 3, x1 - 2, y1], "kind": "blocks", "size": [6, 4], "ramp": s["stone"],
+                  "mortar": s["stone"][0], "seed": s.get("seed", 1) + 3}, col)
+    img.alpha_composite(sub)
+    d.rectangle([x0 + 3, wy0, x1 - 3, wy0], fill=ink)  # shadow under the eaves
+    n_win = int(s.get("windows", 2))
+    door_w = int(s.get("door_width", 9))
+    dxm = int(x0 + (x1 - x0) * float(s.get("door_at", 0.5)))
+    wy = wy0 + 4
+    wh = max(6, min(10, y1 - 8 - wy))
+    slots = [x0 + 6 + i * ((x1 - x0 - 18) // max(1, n_win - 1 if n_win > 1 else 1)) for i in range(n_win)]
+    for wx in slots:
+        if abs(wx + 5 - dxm) < door_w:
+            continue
+        window(img, {"box": [wx, wy, wx + 9, wy + wh], "frame": s["wood"], "glass": s["glass"]}, col)
+    door(img, {"box": [dxm - door_w // 2, y1 - min(16, y1 - wy0 - 2) - 3, dxm + door_w // 2, y1 - 3],
+               "wood": s["wood"], "arch": s.get("arch", True), "knob": s.get("knob"), "seed": s.get("seed", 1)}, col)
+    # roof
+    d.rectangle([x0, y0, x1, ry1], fill=ink)
+    sub = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    masonry(sub, {"box": [x0 + 1, y0 + 3, x1 - 1, ry1 - 1], "kind": "shingles", "size": s.get("tile", [6, 4]),
+                  "ramp": s["roof"], "seed": s.get("seed", 1)}, col)
+    img.alpha_composite(sub)
+    rf = _ramp(s, col, "roof")
+    d.rectangle([x0 + 1, y0 + 1, x1 - 1, y0 + 2], fill=rf[-1])          # lit ridge
+    d.line([x0 + 1, ry1 - 1, x1 - 1, ry1 - 1], fill=rf[0])               # eave
+    d.line([x0 + 1, y0 + 3, x0 + 1, ry1 - 1], fill=rf[min(2, len(rf) - 1)])
+    d.line([x1 - 1, y0 + 3, x1 - 1, ry1 - 1], fill=rf[0])
+    if s.get("chimney"):
+        cx = int(x0 + (x1 - x0) * 0.75)
+        st = _ramp(s, col, "stone")
+        d.rectangle([cx - 1, y0 - 6, cx + 6, y0 + 5], fill=ink)
+        d.rectangle([cx, y0 - 5, cx + 5, y0 + 4], fill=st[1])
+        d.line([cx, y0 - 5, cx, y0 + 4], fill=st[2])
+        d.rectangle([cx, y0 - 5, cx + 5, y0 - 4], fill=st[0])
+
+
+def prop(img, s, col):
+    """Small props standing on `at` [x, y] (the ground point): barrel, crate, pot, sack, lamp, sign,
+    well, stump. Colours come from the forge palette names unless overridden (wood, metal, clay,
+    stone, cloth, glow); every prop gets an ink outline and a soft shadow."""
+    W, H = img.size
+    x, y = s["at"]
+    kind = s["kind"]
+    C = lambda k, d: [col(c) for c in s.get(k, d)]
+    wd = C("wood", ["w0", "w1", "w2", "w3"])
+    mt = C("metal", ["m0", "m1", "m2"])
+    cl = C("clay", ["r0", "r1", "r2", "r3"])
+    st = C("stone", ["s1", "s2", "s3", "s4"])
+    cloth = C("cloth", ["d1", "d2", "d3"])
+    glow = C("glow", ["o1", "o2", "wh"])
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    sw = 6
+    if kind == "barrel":
+        d.rounded_rectangle([x - 5, y - 13, x + 4, y], radius=2, fill=wd[2])
+        for xx, c in ((x - 4, wd[3]), (x + 2, wd[1]), (x + 3, wd[1]), (x - 1, wd[1])):
+            d.line([xx, y - 12, xx, y - 1], fill=c)
+        for yy in (y - 10, y - 3):
+            d.line([x - 5, yy, x + 4, yy], fill=mt[1])
+        d.ellipse([x - 5, y - 15, x + 4, y - 11], fill=wd[1])
+        d.ellipse([x - 4, y - 14, x + 3, y - 12], fill=wd[3])
+        sw = 6
+    elif kind == "crate":
+        d.rectangle([x - 6, y - 11, x + 5, y], fill=wd[2])
+        d.rectangle([x - 6, y - 13, x + 5, y - 11], fill=wd[3])
+        d.rectangle([x - 6, y - 11, x - 5, y], fill=wd[1])
+        d.rectangle([x + 4, y - 11, x + 5, y], fill=wd[1])
+        d.line([x - 4, y - 9, x + 3, y - 2], fill=wd[1])
+        d.line([x - 4, y - 2, x + 3, y - 9], fill=wd[1])
+        d.line([x - 6, y - 6, x + 5, y - 6], fill=wd[0])
+        sw = 7
+    elif kind == "pot":
+        d.ellipse([x - 5, y - 10, x + 5, y], fill=cl[2])
+        d.rectangle([x - 2, y - 13, x + 2, y - 9], fill=cl[2])
+        d.rectangle([x - 3, y - 14, x + 3, y - 13], fill=cl[3])
+        d.arc([x - 5, y - 10, x + 5, y], 20, 160, fill=cl[1])
+        d.point((x - 3, y - 7), fill=cl[3])
+        d.point((x - 3, y - 6), fill=cl[3])
+        d.line([x - 1, y - 12, x - 1, y - 10], fill=cl[1])
+        sw = 5
+    elif kind == "sack":
+        d.ellipse([x - 6, y - 10, x + 5, y], fill=cloth[1])
+        d.polygon([(x - 2, y - 13), (x + 1, y - 13), (x + 2, y - 9), (x - 3, y - 9)], fill=cloth[1])
+        d.line([x - 3, y - 10, x + 2, y - 10], fill=cloth[0])
+        d.arc([x - 6, y - 10, x + 5, y], 200, 290, fill=cloth[2])
+        d.arc([x - 6, y - 10, x + 5, y], 20, 120, fill=cloth[0])
+        sw = 6
+    elif kind == "lamp":
+        d.rectangle([x - 1, y - 18, x, y], fill=mt[0])
+        d.rectangle([x - 3, y - 24, x + 2, y - 18], fill=mt[1])
+        d.rectangle([x - 2, y - 23, x + 1, y - 19], fill=glow[1])
+        d.point((x - 1, y - 22), fill=glow[2])
+        d.line([x - 4, y - 25, x + 3, y - 25], fill=mt[0])
+        sw = 3
+    elif kind == "sign":
+        d.rectangle([x - 1, y - 10, x, y], fill=wd[1])
+        d.rectangle([x - 7, y - 16, x + 6, y - 9], fill=wd[2])
+        d.line([x - 7, y - 16, x + 6, y - 16], fill=wd[3])
+        d.line([x - 7, y - 9, x + 6, y - 9], fill=wd[0])
+        for i in range(3):
+            d.line([x - 5, y - 14 + i * 2, x + 3 - i * 2, y - 14 + i * 2], fill=wd[0])
+        sw = 5
+    elif kind == "stump":
+        d.rectangle([x - 5, y - 7, x + 4, y], fill=wd[1])
+        d.line([x - 5, y - 6, x - 5, y], fill=wd[2])
+        d.ellipse([x - 5, y - 9, x + 4, y - 5], fill=wd[3])
+        d.ellipse([x - 3, y - 8, x + 2, y - 6], fill=wd[2])
+        d.point((x - 1, y - 7), fill=wd[1])
+        d.point((x - 6, y), fill=wd[1])
+        d.point((x + 5, y), fill=wd[1])
+        sw = 6
+    elif kind == "well":
+        sub = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        masonry(sub, {"box": [x - 9, y - 9, x + 8, y], "kind": "blocks", "size": [6, 4],
+                      "ramp": s.get("stone", ["s1", "s2", "s3", "s4"]), "mortar": s.get("stone", ["s1"])[0]}, col)
+        layer.alpha_composite(sub)
+        d.ellipse([x - 9, y - 13, x + 8, y - 6], fill=st[2])
+        d.ellipse([x - 7, y - 12, x + 6, y - 7], fill=col(s.get("water", "a0")))
+        d.rectangle([x - 9, y - 26, x - 8, y - 9], fill=wd[1])
+        d.rectangle([x + 7, y - 26, x + 8, y - 9], fill=wd[1])
+        d.polygon([(x - 12, y - 25), (x, y - 32), (x + 11, y - 25)], fill=wd[2])
+        d.line([x - 12, y - 25, x + 11, y - 25], fill=wd[0])
+        d.line([x - 8, y - 20, x + 7, y - 20], fill=wd[0])
+        sw = 10
+    else:
+        raise ValueError(f"unknown prop '{kind}' (barrel, crate, pot, sack, lamp, sign, stump, well)")
+    _edge_outline(layer, col(s.get("outline", "ink")))
+    if s.get("shadow", "shadow"):
+        sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).ellipse([x - sw, y - 2, x + sw + 1, y + 2], fill=col(s.get("shadow", "shadow")))
+        img.alpha_composite(sh)
+    img.alpha_composite(layer)
+
 GENERATORS = {"ground": ground, "foliage": foliage, "tree": tree, "rock": rock, "masonry": masonry, "decor": decor,
-              "window": window, "door": door}
+              "window": window, "door": door, "water": water, "fence": fence, "crops": crops,
+              "building": building, "prop": prop}
