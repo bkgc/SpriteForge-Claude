@@ -9,7 +9,7 @@
 //   <name>_sheet.png + <name>_sheet.json   -> Sprite (Multiple), Point filter, no compression,
 //                                             sliced per frame (stable sprite IDs), 9-slice borders,
 //                                             pivot + pixels-per-unit from "unity" in the spec,
-//                                             one AnimationClip per animation (fps, loop) and an
+//                                             one AnimationClip per animation (per-frame timing, loop) and an
 //                                             Animator Controller with every clip as a state.
 //   <name>_<state>.png (UI states, icons)  -> Sprite (Single), Point, no compression, 9-slice border,
 //                                             Full Rect mesh, pivot + PPU.
@@ -69,7 +69,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -243,22 +243,29 @@ namespace SpriteForge.EditorTools
                     AssetDatabase.CreateFolder(dir.Replace('\\', '/'), info.prefix + "_Animations");
 
                 float fps = tag.fps > 0 ? tag.fps : 8f;
+                // per-frame durations (ms) from the JSON: key poses can be held longer than fast frames
+                bool variable = false;
+                for (int i = 1; i < count; i++)
+                    if (info.doc.frames[tag.from + i].duration != info.doc.frames[tag.from].duration) variable = true;
                 string clipPath = $"{animDir}/{info.prefix}_{tag.name}.anim";
                 AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
                 bool isNew = clip == null;
                 if (isNew) clip = new AnimationClip { name = $"{info.prefix}_{tag.name}" };
-                clip.frameRate = fps;
+                clip.frameRate = variable ? 1000f : fps; // 1 ms sample grid keeps uneven timings exact
 
                 var keys = new List<ObjectReferenceKeyframe>();
+                float t = 0f;
                 for (int i = 0; i < count; i++)
                 {
                     SFFrame f = info.doc.frames[tag.from + i];
-                    if (!sprites.TryGetValue(f.filename, out Sprite sp)) continue;
-                    keys.Add(new ObjectReferenceKeyframe { time = i / fps, value = sp });
+                    float dur = f.duration > 0 ? f.duration / 1000f : 1f / fps;
+                    if (sprites.TryGetValue(f.filename, out Sprite sp))
+                        keys.Add(new ObjectReferenceKeyframe { time = t, value = sp });
+                    t += dur;
                 }
                 if (keys.Count == 0) continue;
                 // hold the last frame for its full duration
-                keys.Add(new ObjectReferenceKeyframe { time = count / fps, value = keys[keys.Count - 1].value });
+                keys.Add(new ObjectReferenceKeyframe { time = t, value = keys[keys.Count - 1].value });
 
                 var binding = EditorCurveBinding.PPtrCurve("", typeof(SpriteRenderer), "m_Sprite");
                 AnimationUtility.SetObjectReferenceCurve(clip, binding, keys.ToArray());

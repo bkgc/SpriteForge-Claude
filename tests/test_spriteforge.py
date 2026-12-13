@@ -147,6 +147,66 @@ class TestFeatures(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+class TestQualityTools(unittest.TestCase):
+    def test_durations_follow_post_processing(self):
+        a = {"frames": 3, "fps": 10, "durations": [100, 50, 200], "pingpong": True}
+        self.assertEqual(sf.anim_durations(a), [100, 50, 200, 50])
+        self.assertEqual(sf.anim_durations({"frames": 3, "fps": 10, "durations": {"1": 300}}), [100, 300, 100])
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(animations={"a": {"frames": 2, "durations": [100]}}))
+
+    def test_delay_shifts_motion(self):
+        self.assertEqual(sf.track_value({"values": [0, 1, 2, 3], "delay": 1}, 0, 4, 0, True), 3)
+        self.assertEqual(sf.track_value({"values": [0, 1, 2, 3], "delay": 1}, 0, 4, 0, False), 0)
+        s = spec(animations={"m": {"frames": 2, "tracks": {"a": {"delay": 1, "x": [0, 2]}}}})
+        pal, anims = sf.validate(s)
+        f0 = sf.render_frame(s, pal, anims["m"], 0, {})
+        self.assertEqual(f0.getchannel("A").getbbox()[0], 4)  # shows frame 1's x=2 offset
+
+    def test_margin_grows_cell(self):
+        s = spec(margin=[2, 3, 4, 0])
+        pal, anims = sf.validate(s)
+        f = sf.render_frame(s, pal, anims["idle"], 0, {})
+        self.assertEqual(f.size, (14, 11))
+        self.assertEqual(f.getchannel("A").getbbox(), (4, 5, 8, 9))
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(size=[128, 128], scale=2, margin=1))
+
+    def test_selout_uses_darker_palette_colour(self):
+        s = spec(outline={"color": "0", "mode": "selout"})
+        pal, anims = sf.validate(s)
+        f = sf.render_frame(s, pal, anims["idle"], 0, {})
+        side = f.getpixel((1, 3))
+        self.assertNotEqual(side, pal["0"])
+        self.assertIn(side, list(pal.values()))
+        self.assertLess(sf.luminance(side), sf.luminance(pal["9"]))
+        self.assertEqual(f.getpixel((3, 6)), pal["0"])  # bottom keeps the dark outline
+
+    def test_smear_is_tapered(self):
+        pts = sf.smear_points({"center": [8, 8], "r": 6, "inner": 3, "start": 0, "end": 90})
+        self.assertEqual(pts[0], pts[-1])  # zero width at the trailing end
+
+    def test_lint_flags_problems(self):
+        s = spec(size=[8, 8], palette={"$base": "sweetie16", "k": "#000000"},
+                 parts=[{"id": "a", "shapes": [{"type": "rect", "box": [0, 2, 5, 7], "fill": "k"},
+                                               {"type": "points", "points": [[7, 0]], "fill": "9"}]}],
+                 animations={"attack": {"frames": 4, "tracks": {"a": {"x": [0, 1, 1, 0]}}}})
+        pal, anims = sf.validate(s)
+        rendered = {an: [sf.render_frame(s, pal, a, i, {}) for i in range(a["frames"])] for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("pure black", "edge", "durations", "isolated", "unity"):
+            self.assertIn(needle, text)
+
+    def test_examples_are_lint_clean_where_expected(self):
+        for name in ("humanoid", "slime", "robot", "topdown_hero", "potion"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            cache = {}
+            rendered = {an: sf.post_process([sf.render_frame(s, pal, a, i, cache) for i in range(a["frames"])], a)
+                        for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

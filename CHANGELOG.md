@@ -12,6 +12,10 @@
 - `template <kind>` copies any example; `ramp` prints a hue-shifted ramp.
 - Fixed gaps in rounded rectangles with odd widths (own rasteriser instead of Pillow's).
 - Tests: unit tests and golden-image regression for every example, run in CI with a pinned Pillow.
+- **Pixel-art quality rules** built into the skill (silhouette, palette, hue shifting, outline rule, doubles/jaggies, pillow shading/banding, dithering, proportions, layers, margin, pivot, anticipation, timing, squash & stretch, smears, sub-pixel, follow-through, volume, Unity grid/filter/compression/PPU).
+- `lint` (also returned by `render`): flags pure black/white, more than 16 colours, art cut at the edges, volume changes, floating feet, a pivot away from the feet, uniform timing on attacks/jumps, stray pixels, outline doubles, dithering on small sprites, a missing PPU.
+- Per-frame `durations` (holds) in the sheet JSON, GIFs and Unity clips; `delay` on tracks for follow-through; `smear` shape; sel-out outlines; safety `margin`; `unity.ppu` in design pixels.
+- Examples updated to pass lint: the hero has a scarf with follow-through, attack holds and a smear frame; the slime has a timed jump and a sel-out outline.
 
 ## 0.2.0
 - Game UI: `bevel`, `gradient` and `text` (built-in 5x7 pixel font or a .ttf pixel font) shapes.

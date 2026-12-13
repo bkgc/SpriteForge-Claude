@@ -5,38 +5,38 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 56,
+        "h": 52
       },
       "duration": 167
     },
     {
       "filename": "robot_idle_1",
       "frame": {
-        "x": 48,
+        "x": 56,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 56,
+        "h": 52
       },
       "duration": 167
     },
     {
       "filename": "robot_idle_2",
       "frame": {
-        "x": 96,
+        "x": 112,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 56,
+        "h": 52
       },
       "duration": 167
     },
     {
       "filename": "robot_idle_3",
       "frame": {
-        "x": 144,
+        "x": 168,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 56,
+        "h": 52
       },
       "duration": 167
     },
@@ -44,79 +44,79 @@
       "filename": "robot_walk_0",
       "frame": {
         "x": 0,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_1",
       "frame": {
-        "x": 48,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 56,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_2",
       "frame": {
-        "x": 96,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 112,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_3",
       "frame": {
-        "x": 144,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 168,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_4",
       "frame": {
-        "x": 192,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 224,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_5",
       "frame": {
-        "x": 240,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 280,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_6",
       "frame": {
-        "x": 288,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 336,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     },
     {
       "filename": "robot_walk_7",
       "frame": {
-        "x": 336,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 392,
+        "y": 52,
+        "w": 56,
+        "h": 52
       },
       "duration": 100
     }
@@ -126,12 +126,12 @@
     "version": "0.3.0",
     "image": "robot_sheet.png",
     "size": {
-      "w": 384,
-      "h": 96
+      "w": 448,
+      "h": 104
     },
     "cell": {
-      "w": 48,
-      "h": 48
+      "w": 56,
+      "h": 52
     },
     "frameTags": [
       {
@@ -152,6 +152,13 @@
         "loop": true,
         "row": 1
       }
-    ]
+    ],
+    "unity": {
+      "ppu": 48,
+      "pivot": [
+        0.5,
+        0.05
+      ]
+    }
   }
 }

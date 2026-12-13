@@ -5,8 +5,8 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 48,
-        "h": 48
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
@@ -14,39 +14,39 @@
       "filename": "topdown_hero_walk_down_0",
       "frame": {
         "x": 0,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "y": 54,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_down_1",
       "frame": {
-        "x": 48,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 54,
+        "y": 54,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_down_2",
       "frame": {
-        "x": 96,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 108,
+        "y": 54,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_down_3",
       "frame": {
-        "x": 144,
-        "y": 48,
-        "w": 48,
-        "h": 48
+        "x": 162,
+        "y": 54,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
@@ -54,39 +54,39 @@
       "filename": "topdown_hero_walk_up_0",
       "frame": {
         "x": 0,
-        "y": 96,
-        "w": 48,
-        "h": 48
+        "y": 108,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_up_1",
       "frame": {
-        "x": 48,
-        "y": 96,
-        "w": 48,
-        "h": 48
+        "x": 54,
+        "y": 108,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_up_2",
       "frame": {
-        "x": 96,
-        "y": 96,
-        "w": 48,
-        "h": 48
+        "x": 108,
+        "y": 108,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_up_3",
       "frame": {
-        "x": 144,
-        "y": 96,
-        "w": 48,
-        "h": 48
+        "x": 162,
+        "y": 108,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
@@ -94,39 +94,39 @@
       "filename": "topdown_hero_walk_right_0",
       "frame": {
         "x": 0,
-        "y": 144,
-        "w": 48,
-        "h": 48
+        "y": 162,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_right_1",
       "frame": {
-        "x": 48,
-        "y": 144,
-        "w": 48,
-        "h": 48
+        "x": 54,
+        "y": 162,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_right_2",
       "frame": {
-        "x": 96,
-        "y": 144,
-        "w": 48,
-        "h": 48
+        "x": 108,
+        "y": 162,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_right_3",
       "frame": {
-        "x": 144,
-        "y": 144,
-        "w": 48,
-        "h": 48
+        "x": 162,
+        "y": 162,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
@@ -134,39 +134,39 @@
       "filename": "topdown_hero_walk_left_0",
       "frame": {
         "x": 0,
-        "y": 192,
-        "w": 48,
-        "h": 48
+        "y": 216,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_left_1",
       "frame": {
-        "x": 48,
-        "y": 192,
-        "w": 48,
-        "h": 48
+        "x": 54,
+        "y": 216,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_left_2",
       "frame": {
-        "x": 96,
-        "y": 192,
-        "w": 48,
-        "h": 48
+        "x": 108,
+        "y": 216,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     },
     {
       "filename": "topdown_hero_walk_left_3",
       "frame": {
-        "x": 144,
-        "y": 192,
-        "w": 48,
-        "h": 48
+        "x": 162,
+        "y": 216,
+        "w": 54,
+        "h": 54
       },
       "duration": 125
     }
@@ -176,12 +176,12 @@
     "version": "0.3.0",
     "image": "topdown_hero_sheet.png",
     "size": {
-      "w": 192,
-      "h": 240
+      "w": 216,
+      "h": 270
     },
     "cell": {
-      "w": 48,
-      "h": 48
+      "w": 54,
+      "h": 54
     },
     "frameTags": [
       {
@@ -231,7 +231,7 @@
       }
     ],
     "unity": {
-      "ppu": 16,
+      "ppu": 48,
       "pivot": [
         0.5,
         0.1

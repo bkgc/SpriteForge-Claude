@@ -6,10 +6,11 @@
   "size": [32, 32],               // design canvas in pixels
   "scale": 2,                     // optional nearest-neighbour upscale; size*scale <= 256
   "palette": {"$base": "sweetie16", "x": "#ff00ff"},  // or just "pico8"
-  "outline": {"color": "0", "diagonal": false},       // optional auto 1px outline
+  "outline": {"color": "0", "diagonal": false, "mode": "solid"},  // optional auto 1px outline; mode "selout" = coloured outline
+  "margin": [8, 8, 8, 0],         // optional safety margin [left, top, right, bottom] (or one int) around the canvas
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
   "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
-  "unity": {"ppu": 32, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer
+  "unity": {"ppu": 16, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer (ppu in design px)
   "recolors": {"red": {"9": "2"}},                     // optional palette-swap variants
   "effects": {"flash": "c", "silhouette": "0"},        // optional effect variants
   "tileset": {"tile": 16},        // optional: makes this spec an autotile tileset (see below)
@@ -62,6 +63,7 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `line` | `points`, `width` |
 | `points` | `points` (single pixels) |
 | `arc` | `box`, `start`, `end` (degrees, 0 = right, clockwise), `width` |
+| `smear` | `center`, `r` (outer radius), `inner` (inner radius), `start` (trailing end), `end` (leading end) in degrees, `taper` (default true: thin at `start`) — a crescent motion smear |
 | `bevel` | `box`, `fill`, `light`, `dark`, `size` (bevel px, default 1), `radius`, `inset` (true = pressed look), optional `stroke` |
 | `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius`; `dither: true` (ordered dithering between bands) |
 | `text` | `text`, `fill`, `pos: [x, y]` (top of the capitals) + `align` `left`/`center`/`right`, **or** `center: [x, y]` (centres the capitals); `size` (pixel multiplier), `spacing`, `shadow` colour, `shadow_offset`; optional `font` (path to a .ttf pixel font) + `font_size` |
@@ -94,7 +96,11 @@ Built-in text font: 5 px wide, capitals 7 px tall, 1px spacing. Upper and lower 
 }
 ```
 
-Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped).
+Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped), and `delay` (frames: the whole part repeats its motion that many frames later, which gives follow-through and overlap).
+
+A property can also be `{"keys": [...], "ease": "...", "delay": 1}` or `{"values": [one per frame], "delay": 1}` to delay only that property.
+
+Animation timing: `fps` sets the default frame length. `"durations"` overrides it with one value per frame in ms (`[80, 100, 160, 60]`), one value for every frame, or holds (`{"2": 160, "5": 200}`). Durations go into the sheet JSON (`frames[].duration`), the GIFs and the Unity clips. Keyframe `t` is still measured in frames, not time.
 
 Keyframe form: `[[t, value], ...]` or `{"keys": [...], "ease": "linear|smooth|in|out|step"}`. When looping, frame `i` samples at `t = i/frames` and the last key interpolates back to the first, so `[[0, a], [0.5, b]]` makes a smooth a→b→a cycle. Non-looping animations sample at `t = i/(frames-1)`.
 
@@ -126,9 +132,17 @@ Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inn
 
 `path` is relative to the spec file. The picture is cropped, resized (`box` for photos/AI images, `nearest` for pixel art), alpha-thresholded and snapped to the nearest palette colour (or only to `keys`; `quantize: false` keeps its colours). Shapes and pixels of the same part are drawn on top.
 
+## Margin
+
+`"margin"` adds transparent room around the design canvas: an int, or `[left, top, right, bottom]`. Part coordinates and pivots stay in canvas coordinates, and the output cell is `(size + margin) × scale` (max 256). Parts are still drawn inside the canvas and only moving or rotating content uses the margin. Not available with `nine_slice` or tilesets.
+
 ## Unity
 
-`"unity": {"ppu": 32, "pivot": [0.5, 0.06]}` is copied to `meta.unity`; the importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses it for Pixels Per Unit and the sprite pivot (0–1, bottom-left origin). Without it: PPU 100, pivot centre.
+`"unity": {"ppu": 16, "pivot": [0.5, 0.06]}` → `meta.unity`. `ppu` is in design pixels (use your tile size for every sprite of the game) and is multiplied by `scale` in the JSON. `pivot` is 0–1 of the cell (margin included), with a bottom-left origin, and goes between the feet for characters. The importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses both. Without them: PPU 100, pivot at the centre.
+
+## Lint
+
+`render` adds a `lint` list to its output, and `spriteforge.py lint <spec...>` prints it. It covers more than 16 colours, pure black or white, art touching the left/right/top edge, pixel mass changing between frames, feet leaving the ground row in idle/walk/run, the pivot sitting away from the feet, uniform timing in attack/jump animations, isolated pixels, L-corner doubles on the outline, dithering on small sprites, and a missing `unity` block. Warnings are hints: fix them or say why the case is intentional.
 
 ## UI states
 

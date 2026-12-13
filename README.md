@@ -15,7 +15,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 ## Features
 
 - **Sprites up to 256×256**: draw with shapes or pixel rows, or design small and upscale crisply (`scale`).
-- **Animation**: move, rotate and squash & stretch parts, jointed limbs (`parent`), frame-by-frame variants (blinks, poses), easing and opacity, **RotSprite** rotation for clean rotated pixel art, and derived animations (`flip_x`, `reverse`, `pingpong`).
+- **Animation**: move, rotate and squash & stretch parts, jointed limbs (`parent`), frame-by-frame variants (blinks, poses), easing and opacity, **RotSprite** rotation for clean rotated pixel art, per-frame timing (holds), follow-through delays, smear frames, and derived animations (`flip_x`, `reverse`, `pingpong`).
 - **Ready-made rigs**: a humanoid template with idle, walk, run, attack, hurt and death, and a 4-direction top-down character.
 - **Variants for games**: palette-swap recolours (enemy tiers, teams), white hit-flash, silhouettes and selection outlines, frame-aligned with the base sheet.
 - **Shading tools**: hue-shifted colour ramps, automatic rim lighting and ordered dithering.
@@ -24,6 +24,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Image import**: turn a reference picture (yours or AI-generated) into palette pixel art and animate it.
 - **Unity importer**: drop the output into `Assets/` and get sliced sprites, 9-slice borders, pivots, AnimationClips and an Animator Controller automatically.
 - **Engine-ready output**: spritesheet PNG + JSON (Aseprite-style frame tags), one PNG per UI state or icon, GIF previews and optional frames; Godot margins included.
+- **Professional pixel-art rules built in**: Claude follows a checklist (silhouette, limited palette, hue shifting, a consistent outline rule, no doubles or pillow shading, anticipation, timing with holds, smear frames, follow-through, constant volume, safety margin and a fixed pivot), and `lint` measures what can be measured on every render.
 - **Self-review**: every render also produces a zoomed preview that Claude inspects before handing the art over.
 
 ## Requirements

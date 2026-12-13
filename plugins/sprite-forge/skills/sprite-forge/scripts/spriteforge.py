@@ -476,6 +476,8 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                     d.point(tuple(p), fill=c)
             elif t == "arc":
                 d.arc(s["box"], s.get("start", 0), s.get("end", 180), fill=stroke or fill, width=w)
+            elif t == "smear":
+                d.polygon(smear_points(s), fill=fill or stroke)
             elif t == "bevel":
                 draw_bevel(d, s, pal)
             elif t == "gradient":
@@ -484,11 +486,31 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                 draw_text(img, s, pal, ctx)
             else:
                 raise SpecError(f"{ctx}: unknown shape type '{t}' (rect, roundrect, ellipse, circle, "
-                                "polygon, line, points, arc, bevel, gradient, text)")
+                                "polygon, line, points, arc, smear, bevel, gradient, text)")
         except KeyError as e:
             raise SpecError(f"{ctx}: missing field {e}")
         except (TypeError, ValueError) as e:
             raise SpecError(f"{ctx}: {e}")
+
+
+def smear_points(s: dict):
+    """Crescent-shaped motion smear: arc band from `start` to `end` degrees (0 = right, clockwise)
+    between radius `r` and `inner`; with taper (default) it is thin at `start` (the trailing end)
+    and full width at `end` (where the weapon/fist is now)."""
+    cx, cy = s["center"]
+    r = float(s["r"])
+    inner = float(s.get("inner", r * 0.6))
+    a0, a1 = float(s.get("start", 0)), float(s.get("end", 90))
+    taper = s.get("taper", True)
+    steps = max(6, int(abs(a1 - a0) / 6))
+    outer_pts, inner_pts = [], []
+    for k in range(steps + 1):
+        u = k / steps
+        a = math.radians(a0 + (a1 - a0) * u)
+        ri = r - (r - inner) * (u if taper else 1.0)
+        outer_pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        inner_pts.append((cx + ri * math.cos(a), cy + ri * math.sin(a)))
+    return [(round(x), round(y)) for x, y in outer_pts + inner_pts[::-1]]
 
 
 def draw_pixels(img: Image.Image, px, pal, where: str):
@@ -584,15 +606,35 @@ def mirror_layer(layer: Image.Image, axis_x: float) -> Image.Image:
     return out
 
 
-def outline(frame: Image.Image, mask_src: Image.Image, col, diagonal: bool) -> Image.Image:
-    """Draw a 1px outline around the opaque pixels of mask_src onto frame."""
+def luminance(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def selout_color(c, choices, fallback):
+    """Sel-out: a darker, cooler shade of the neighbouring fill, snapped to the palette."""
+    if c[3] < 128:
+        return fallback
+    target = hue_shift_ramp(c, 5, hue_shift=0.15, value_range=0.5)[1]  # one step darker
+    darker = [k for k in choices if luminance(k) < luminance(c) * 0.82 and k[3] == 255]
+    if not darker:
+        return target
+    return min(darker, key=lambda k: sum((k[j] - target[j]) ** 2 for j in range(3)))
+
+
+def outline(frame: Image.Image, mask_src: Image.Image, col, diagonal: bool, mode="solid",
+            choices=None) -> Image.Image:
+    """Draw a 1px outline around the opaque pixels of mask_src onto frame.
+    mode "solid": every outline pixel is `col`. mode "selout": each outline pixel is a darker shade
+    of the fill it touches (coloured outline), except along the bottom, which keeps `col`."""
     W, H = frame.size
     src = mask_src.getchannel("A").load()
+    fpx = frame.load()
     out = frame.copy()
     dst = out.load()
     nb = [(-1, 0), (1, 0), (0, -1), (0, 1)]
     if diagonal:
         nb += [(-1, -1), (1, -1), (-1, 1), (1, 1)]
+    cache = {}
     for y in range(H):
         for x in range(W):
             if src[x, y] != 0:
@@ -600,7 +642,13 @@ def outline(frame: Image.Image, mask_src: Image.Image, col, diagonal: bool) -> I
             for dx, dy in nb:
                 X, Y = x + dx, y + dy
                 if 0 <= X < W and 0 <= Y < H and src[X, Y] > 0:
-                    dst[x, y] = col
+                    if mode == "selout" and dy != -1:
+                        c = fpx[X, Y]
+                        if c not in cache:
+                            cache[c] = selout_color(c, choices or [], col)
+                        dst[x, y] = cache[c]
+                    else:
+                        dst[x, y] = col
                     break
     return out
 
@@ -656,17 +704,31 @@ def ease(kind: str, u: float) -> float:
     return u
 
 
+def shift_frame(i: int, n: int, delay, loop: bool) -> int:
+    """Frame index `delay` frames earlier (follow-through: the part repeats what it did before)."""
+    d = int(delay or 0)
+    if not d:
+        return i
+    return (i - d) % n if loop else max(0, min(n - 1, i - d))
+
+
 def track_value(track, i: int, n: int, default, loop: bool, mode="linear"):
-    """track: per-frame list, constant, keyframes [[t, v], ...] or {"keys": [...], "ease": ...}."""
+    """track: per-frame list, constant, keyframes [[t, v], ...] or {"keys": [...], "ease": ..., "delay": frames}."""
     if track is None:
         return default
     ease_kind = mode
     keys = None
     if isinstance(track, dict):
         ease_kind = track.get("ease", mode)
+        i = shift_frame(i, n, track.get("delay"), loop)
+        if "values" in track:
+            vals = track["values"]
+            if len(vals) != n:
+                raise SpecError(f"per-frame track has {len(vals)} values but animation has {n} frames")
+            return vals[i]
         keys = track.get("keys")
         if keys is None:
-            raise SpecError("track object needs 'keys'")
+            raise SpecError("track object needs 'keys' (keyframes) or 'values' (one per frame)")
     elif isinstance(track, list) and track and isinstance(track[0], list):
         keys = track
     elif isinstance(track, list):
@@ -808,9 +870,16 @@ def validate(spec):
         if T * scale > MAX_SIZE:
             raise SpecError(f"tile size {T * scale} exceeds the {MAX_SIZE}px limit (tile x scale)")
     else:
-        ow, oh = size[0] * scale, size[1] * scale
+        m = spec.get("margin", 0)
+        if not (isinstance(m, int) and m >= 0 or isinstance(m, list) and len(m) == 4
+                and all(isinstance(v, int) and v >= 0 for v in m)):
+            raise SpecError("'margin' must be an integer or [left, top, right, bottom] in design pixels")
+        if m and spec.get("nine_slice"):
+            raise SpecError("'margin' cannot be combined with 'nine_slice'")
+        cw, ch = cell_size(spec)
+        ow, oh = cw * scale, ch * scale
         if ow > MAX_SIZE or oh > MAX_SIZE:
-            raise SpecError(f"output size {ow}x{oh} exceeds the {MAX_SIZE}x{MAX_SIZE} limit (size x scale)")
+            raise SpecError(f"output size {ow}x{oh} exceeds the {MAX_SIZE}x{MAX_SIZE} limit ((size + margin) x scale)")
     if spec.get("rotation", "rotsprite") not in ("rotsprite", "nearest"):
         raise SpecError("'rotation' must be 'rotsprite' or 'nearest'")
     pal = build_palette(spec.get("palette"))
@@ -850,6 +919,18 @@ def validate(spec):
         n = a.get("frames")
         if not isinstance(n, int) or not 1 <= n <= 64:
             raise SpecError(f"animation '{an}': 'frames' must be an integer 1..64")
+        d = a.get("durations")
+        if d is not None:
+            if isinstance(d, list):
+                if len(d) != n or not all(isinstance(x, (int, float)) and x >= 10 for x in d):
+                    raise SpecError(f"animation '{an}': 'durations' needs {n} values in ms (>= 10)")
+            elif isinstance(d, dict):
+                for k, x in d.items():
+                    if not (str(k).isdigit() and int(k) < n and isinstance(x, (int, float)) and x >= 10):
+                        raise SpecError(f"animation '{an}': 'durations' holds must be {{\"frame\": ms>=10}} "
+                                        f"with frame < {n}")
+            elif not (isinstance(d, (int, float)) and d >= 10):
+                raise SpecError(f"animation '{an}': 'durations' must be ms per frame (list, number or holds)")
         for tid in (a.get("tracks") or {}):
             if tid not in ids:
                 raise SpecError(f"animation '{an}': track for unknown part '{tid}'")
@@ -867,8 +948,24 @@ def validate(spec):
     return pal, anims
 
 
+def margins(spec):
+    """Safety margin around the design canvas: int or [left, top, right, bottom] (design px)."""
+    m = spec.get("margin", 0)
+    if isinstance(m, int):
+        return [m, m, m, m]
+    return list(m)
+
+
+def cell_size(spec):
+    """Design-pixel size of one output cell (canvas + margin), before `scale`."""
+    ml, mt, mr, mb = margins(spec)
+    return spec["size"][0] + ml + mr, spec["size"][1] + mt + mb
+
+
 def render_frame(spec, pal, anim, i, cache):
     W, H = spec["size"]
+    ml, mt, _, _ = margins(spec)
+    CW, CH = cell_size(spec)
     n = anim["frames"]
     loop = anim.get("loop", True)
     tracks = anim.get("tracks") or {}
@@ -883,8 +980,10 @@ def render_frame(spec, pal, anim, i, cache):
             return
         p = by_id[pid]
         tr = tracks.get(pid, {})
-        v = lambda k, d, mode="linear": track_value(tr.get(k), i, n, d, loop, mode)
-        pivot = p.get("pivot", [W / 2, H / 2])
+        fi = shift_frame(i, n, tr.get("delay"), loop)
+        v = lambda k, d, mode="linear": track_value(tr.get(k), fi, n, d, loop, mode)
+        pv = p.get("pivot", [W / 2, H / 2])
+        pivot = [pv[0] + ml, pv[1] + mt]
         m = local_matrix(pivot, v("x", 0), v("y", 0), v("rot", 0), v("sx", 1), v("sy", 1))
         visible = bool(round(v("visible", 1, "step")))
         op = float(v("opacity", 1))
@@ -896,8 +995,8 @@ def render_frame(spec, pal, anim, i, cache):
             op *= alpha[par]
         world[pid], vis[pid], alpha[pid] = m, visible, op
 
-    frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    outlined = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    frame = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+    outlined = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
     for p in parts:
         pid = p["id"]
         resolve(pid)
@@ -905,7 +1004,9 @@ def render_frame(spec, pal, anim, i, cache):
             continue
         variants = p.get("variants")
         if variants:
-            vi = int(round(track_value(tracks.get(pid, {}).get("variant"), i, n, 0, loop, "step")))
+            ptr = tracks.get(pid, {})
+            vi = int(round(track_value(ptr.get("variant"), shift_frame(i, n, ptr.get("delay"), loop), n, 0, loop,
+                                       "step")))
             vi = max(0, min(len(variants) - 1, vi))
             key = (pid, vi)
             src, where = variants[vi], f"part '{pid}'.variants[{vi}]"
@@ -916,6 +1017,10 @@ def render_frame(spec, pal, anim, i, cache):
             layer = draw_source((W, H), src, pal, where, base_dir)
             if p.get("mirror"):
                 layer = mirror_layer(layer, p.get("mirror_axis", (W - 1) / 2))
+            if (CW, CH) != (W, H):
+                padded = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+                padded.paste(layer, (ml, mt))
+                layer = padded
             cache[key] = layer
         m = world[pid]
         rot_src = None
@@ -937,11 +1042,33 @@ def render_frame(spec, pal, anim, i, cache):
 
     ol = spec.get("outline")
     if ol:
-        frame = outline(frame, outlined, color(pal, ol.get("color", "0")), bool(ol.get("diagonal", False)))
+        frame = outline(frame, outlined, color(pal, ol.get("color", "0")), bool(ol.get("diagonal", False)),
+                        ol.get("mode", "solid"), list(dict.fromkeys(pal.values())))
     sc = spec.get("scale", 1)
     if sc > 1:
-        frame = frame.resize((W * sc, H * sc), Image.NEAREST)
+        frame = frame.resize((CW * sc, CH * sc), Image.NEAREST)
     return frame
+
+
+def anim_durations(anim):
+    """Milliseconds per output frame (after reverse/pingpong). `durations`: one value per frame,
+    a single value, or {"frame index": ms} holds on top of the fps default."""
+    n = anim["frames"]
+    base = int(round(1000 / anim.get("fps", 8)))
+    d = anim.get("durations")
+    if d is None:
+        ds = [base] * n
+    elif isinstance(d, (int, float)):
+        ds = [int(d)] * n
+    elif isinstance(d, dict):
+        ds = [int(d.get(str(i), base)) for i in range(n)]
+    else:
+        ds = [int(v) for v in d]
+    if anim.get("reverse"):
+        ds = ds[::-1]
+    if anim.get("pingpong") and len(ds) > 2:
+        ds = ds + ds[-2:0:-1]
+    return ds
 
 
 def post_process(frames, anim):
@@ -1161,12 +1288,12 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     idx = 0
     for r, (an, frames) in enumerate(rendered.items()):
         fps = anims[an].get("fps", 8)
-        dur = int(round(1000 / fps))
+        durs = anim_durations(anims[an])
         start = idx
         for c, fr in enumerate(frames):
             sheet.paste(fr, (c * W, r * H))
             meta_frames.append({"filename": f"{prefix}_{an}_{c}", "frame": {"x": c * W, "y": r * H, "w": W, "h": H},
-                                "duration": dur})
+                                "duration": durs[c]})
             idx += 1
         tags.append({"name": an, "from": start, "to": idx - 1, "direction": "forward", "fps": fps,
                      "loop": anims[an].get("loop", True), "row": r})
@@ -1186,6 +1313,112 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     return png, states
 
 
+# ============================================================================= quality lint
+
+FIXED_BASELINE = ("idle", "walk", "run", "stand", "talk", "breath", "blink")
+
+
+def lint(spec, pal, anims, rendered):
+    """Automatic checks for the pixel-art rules that can be measured. Returns warning strings."""
+    warns = []
+    sc = spec.get("scale", 1)
+    W, H = cell_size(spec)
+    small = [{an: [f.resize((W, H), Image.NEAREST) if sc > 1 else f for f in fr]} for an, fr in rendered.items()]
+    frames_by_anim = {k: v for d in small for k, v in d.items()}
+
+    # palette: colour count and pure black / white
+    used = set()
+    for frs in frames_by_anim.values():
+        for f in frs:
+            for cnt, c in f.getcolors(W * H * 2) or []:
+                if c[3] == 255:
+                    used.add(c[:3])
+    if len(used) > 16:
+        warns.append(f"palette: {len(used)} opaque colours (aim for 4-16 per sprite; reuse ramp steps)")
+    if (0, 0, 0) in used:
+        warns.append("palette: pure black #000000 used; prefer a dark blue/purple (sweetie16 '0' = #1a1c2c)")
+    if (255, 255, 255) in used:
+        warns.append("palette: pure white #ffffff used; prefer a cream/off-white (sweetie16 'c' = #f4f4f4)")
+
+    is_ui = bool(spec.get("nine_slice")) or all(a["frames"] == 1 for a in anims.values())
+    spec_txt = json.dumps({k: v for k, v in spec.items() if k != "_dir"})
+    ui_like = is_ui or any(f'"type": "{t}"' in spec_txt for t in ("text", "bevel", "gradient"))
+    pivot = (spec.get("unity") or {}).get("pivot")
+    for an, frs in frames_by_anim.items():
+        counts, bottoms, edge = [], [], False
+        for f in frs:
+            a = f.getchannel("A")
+            bb = a.getbbox()
+            if not bb:
+                continue
+            counts.append(sum(1 for v in a.getdata() if v >= 128))
+            bottoms.append(bb[3] - 1)
+            if not ui_like and (bb[0] == 0 or bb[1] == 0 or bb[2] == W):
+                edge = True
+        if edge:
+            warns.append(f"{an}: art touches the left/right/top edge of the cell and may be cut off; add a "
+                         "'margin' (e.g. [8, 8, 8, 0]) so swings, jumps and falls fit")
+        if len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
+                and not any(k in an for k in ("death", "die", "spawn", "appear", "vanish", "fade", "pickup", "spin",
+                                             "turn", "flip", "coin")):
+            warns.append(f"{an}: pixel mass varies {min(counts)}..{max(counts)} between frames; keep volume "
+                         "roughly constant with squash & stretch")
+        if len(bottoms) > 1 and any(k in an for k in FIXED_BASELINE) and max(bottoms) - min(bottoms) > 0:
+            warns.append(f"{an}: lowest pixel moves between rows {min(bottoms)}..{max(bottoms)}; the feet should "
+                         "stay on the ground (pivot) so the sprite does not float")
+        if pivot and bottoms and not is_ui and pivot[1] < 0.35:
+            feet = (H - 1 - bottoms[0]) / H
+            if abs(feet - pivot[1]) * H > 2.5:
+                warns.append(f"{an}: unity pivot y={pivot[1]} is {abs(feet - pivot[1]) * H:.0f}px away from the "
+                             f"feet (feet at y~{feet:.2f}); put the pivot between the feet")
+        a = anims[an]
+        n = a["frames"]
+        if n >= 4 and a.get("durations") is None and any(k in an for k in ("attack", "jump", "slash", "hit", "cast")):
+            warns.append(f"{an}: every frame lasts the same; hold key poses longer (anticipation/impact 120-200 ms) "
+                         "and make fast frames short (50-80 ms) with 'durations'")
+
+    # stray pixels (any sprite) and doubles in the outline (outlined sprites) on each animation's first frame
+    ol = spec.get("outline")
+    ol_col = color(pal, ol.get("color", "0")) if ol and ol.get("mode", "solid") == "solid" else None
+    stray, doubles = 0, 0
+    for an, frs in frames_by_anim.items():
+        f = frs[0]
+        px = f.load()
+
+        def op(x, y):
+            return 0 <= x < W and 0 <= y < H and px[x, y][3] >= 128
+        for y in range(H):
+            for x in range(W):
+                if not op(x, y):
+                    continue
+                if not any(op(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy):
+                    stray += 1
+                    continue
+                c = px[x, y]
+                if c != ol_col:
+                    continue
+                same = lambda X, Y: 0 <= X < W and 0 <= Y < H and px[X, Y] == c
+                for hx, vy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                    # an L corner on a 1px edge whose arms do not both run straight (a square corner
+                    # of a frame does): the corner pixel thickens the diagonal
+                    if same(x + hx, y) and same(x, y + vy) and not same(x + hx, y + vy) \
+                            and not op(x - hx, y) and not op(x, y - vy) and not same(x - hx, y - vy) \
+                            and not (same(x + 2 * hx, y) and same(x, y + 2 * vy)):
+                        doubles += 1
+                        break
+    if stray:
+        warns.append(f"{stray} isolated single pixel(s) (noise); remove them unless they are sparkles/particles")
+    if doubles:
+        warns.append(f"{doubles} possible 'double' corner pixel(s) on 1px lines/edges; thin L-corners to clean diagonals")
+    if spec["size"][0] <= 32 and spec["size"][1] <= 32 and not spec.get("tileset"):
+        if '"dither"' in json.dumps({k: v for k, v in spec.items() if k != "_dir"}):
+            warns.append("dithering on a <=32px sprite often reads as noise; keep it for large surfaces/textures")
+    if not spec.get("unity") and not ui_like and not spec.get("tileset"):
+        warns.append("no 'unity' block: set {\"ppu\": <game PPU, e.g. tile size>, \"pivot\": [0.5, feet]} "
+                     "so every sprite shares one PPU and stands on its pivot")
+    return warns
+
+
 def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     spec = load_spec(spec_path)
     pal, anims = validate(spec)
@@ -1195,7 +1428,7 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     if spec.get("tileset"):
         T = spec["tileset"]["tile"] * spec.get("scale", 1)
         return render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
-    W, H = spec["size"][0] * spec.get("scale", 1), spec["size"][1] * spec.get("scale", 1)
+    W, H = cell_size(spec)[0] * spec.get("scale", 1), cell_size(spec)[1] * spec.get("scale", 1)
     if zoom is None:
         zoom = max(1, min(8, 160 // max(W, H)))
 
@@ -1213,7 +1446,10 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
         meta_extra["unity_border_LBRT"] = [border[0], border[3], border[2], border[1]]
         meta_extra["godot_patch_margins"] = dict(meta_extra["nine_slice"])
     if spec.get("unity"):
-        meta_extra["unity"] = spec["unity"]
+        u = dict(spec["unity"])
+        if "ppu" in u:  # spec PPU is in design pixels; the texture is `scale` times larger
+            u["ppu"] = u["ppu"] * spec.get("scale", 1)
+        meta_extra["unity"] = u
 
     sheet_png, states = write_sheet(name, rendered, anims, out_dir, W, H, meta_extra)
     variants = build_variants(spec, pal, rendered)
@@ -1227,10 +1463,9 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     for an, frames in rendered.items():
         if len(frames) < 2:
             continue
-        fps = anims[an].get("fps", 8)
         big = [fr.resize((W * zoom, H * zoom), Image.NEAREST) for fr in frames]
         p = os.path.join(out_dir, f"{name}_{an}.gif")
-        big[0].save(p, save_all=True, append_images=big[1:], duration=int(round(1000 / fps)),
+        big[0].save(p, save_all=True, append_images=big[1:], duration=anim_durations(anims[an]),
                     loop=0 if anims[an].get("loop", True) else 1, disposal=2, optimize=False)
         gifs.append(p)
 
@@ -1243,7 +1478,8 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
 
     prev_png = write_preview(name, rendered, anims, variants, border, out_dir, W, H, zoom)
     res = {"out_dir": out_dir, "sheet": sheet_png, "preview": prev_png, "gifs": gifs, "states": states,
-           "variants": variant_files, "cell": [W, H], "animations": {an: len(f) for an, f in rendered.items()}}
+           "variants": variant_files, "cell": [W, H], "animations": {an: len(f) for an, f in rendered.items()},
+           "lint": lint(spec, pal, anims, rendered)}
     if border:
         res["nine_slice"] = meta_extra["nine_slice"]
     return res
@@ -1278,7 +1514,9 @@ def write_preview(name, rendered, anims, variants, border, out_dir, W, H, zoom):
         return c
 
     for an, frames, lines in blocks:
-        d.text((gap, y), f"{an}  ({len(frames)}f @ {anims[an].get('fps', 8)}fps)", fill=(235, 235, 235, 255), font=font)
+        durs = anim_durations(anims[an])
+        timing = f"{anims[an].get('fps', 8)}fps" if len(set(durs)) == 1 else "ms " + "/".join(map(str, durs))
+        d.text((gap, y), f"{an}  ({len(frames)}f @ {timing})", fill=(235, 235, 235, 255), font=font)
         y += label_h
         for i, fr in enumerate(frames):
             prev.paste(cell_img(fr), (gap + (i % per_row) * (cw + gap), y + (i // per_row) * (ch + gap)))
@@ -1359,6 +1597,8 @@ def main(argv=None):
     r.add_argument("--zoom", type=int, help="upscale factor for GIF and preview (default: auto)")
     v = sub.add_parser("validate")
     v.add_argument("spec")
+    li = sub.add_parser("lint", help="render in memory and report pixel-art quality warnings")
+    li.add_argument("spec", nargs="+")
     sub.add_parser("palettes")
     rp = sub.add_parser("ramp", help="print a hue-shifted colour ramp")
     rp.add_argument("color")
@@ -1379,6 +1619,22 @@ def main(argv=None):
                     out = os.path.join(out, load_spec(sp).get("name", os.path.splitext(os.path.basename(sp))[0]))
                 results.append(render(sp, out, a.frames, a.zoom))
             print(json.dumps(results if many else results[0], indent=2))
+        elif a.cmd == "lint":
+            total = 0
+            for sp in a.spec:
+                spec = load_spec(sp)
+                pal, anims = validate(spec)
+                if spec.get("tileset"):
+                    print(f"{sp}: tileset (check the demo map in the preview)")
+                    continue
+                cache = {}
+                rendered = {an: post_process([render_frame(spec, pal, an_, i, cache) for i in range(an_["frames"])],
+                                             an_) for an, an_ in anims.items()}
+                ws = lint(spec, pal, anims, rendered)
+                total += len(ws)
+                print(f"{sp}: " + ("OK" if not ws else f"{len(ws)} warning(s)"))
+                for w in ws:
+                    print("  - " + w)
         elif a.cmd == "validate":
             validate(load_spec(a.spec))
             print("OK")

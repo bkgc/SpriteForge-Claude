@@ -4,12 +4,25 @@
     32,
     32
   ],
+  "margin": [
+    0,
+    4,
+    0,
+    0
+  ],
   "scale": 4,
   "palette": {
     "$base": "sweetie16"
   },
   "outline": {
     "color": "0"
+  },
+  "unity": {
+    "ppu": 32,
+    "pivot": [
+      0.5,
+      0.5
+    ]
   },
   "parts": [
     {

@@ -21,6 +21,13 @@
   "outline": {
     "color": "0"
   },
+  "unity": {
+    "ppu": 24,
+    "pivot": [
+      0.5,
+      0.1
+    ]
+  },
   "parts": [
     {
       "id": "bottle",
@@ -64,16 +71,6 @@
             "light": "liq3",
             "dark": "liq0",
             "dark_size": 2
-          },
-          "dither": {
-            "color": "liq1",
-            "pattern": "25",
-            "region": [
-              0,
-              16,
-              23,
-              23
-            ]
           }
         },
         {

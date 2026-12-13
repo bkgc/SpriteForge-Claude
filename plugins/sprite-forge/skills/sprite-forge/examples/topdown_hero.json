@@ -4,6 +4,12 @@
     16,
     16
   ],
+  "margin": [
+    1,
+    2,
+    1,
+    0
+  ],
   "scale": 3,
   "palette": {
     "$base": "sweetie16",

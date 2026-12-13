@@ -13,14 +13,14 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
 
 1. **Clarify briefly** (only what is missing): subject, size (16/32/48/64/128/256), view (side / top-down / 3/4 front), animations wanted, palette or style. If the user gave enough, pick sensible defaults and go.
 2. **Write the spec** to `<project>/sprites/<name>.json` (or the folder the user names). Read `references/spec-format.md` the first time in a session; copy patterns from `examples/`:
-   - `slime.json`: squash & stretch + blink
+   - `slime.json`: squash & stretch with volume kept, blink, timed jump, sel-out outline
    - `robot.json`: jointed limbs with `parent` + walk cycle
    - `gem_256.json`: 64px design upscaled to 256 with `scale`
    - `ui_button.json`: 9-slice button with normal/hover/pressed/disabled states
    - `ui_panel.json`: 9-slice window/panel
    - `ui_icons.json`: an icon set (one PNG per icon) from one spec
    - `ui_banner.json`: dithered gradient banner with pixel-font text (`¡Victoria!`)
-   - `humanoid.json`: **full character rig** (idle, walk, walk_left via `flip_x`, run, attack, hurt, death) with `recolors`, `effects` and `unity` pivot. Start every side-view character from this (`template humanoid`)
+   - `humanoid.json`: **full character rig** (idle, walk, walk_left via `flip_x`, run, attack with holds and a smear frame, hurt, death), with a scarf that has follow-through, a safety `margin`, `recolors`, `effects` and a `unity` pivot. Start every side-view character from this (`template humanoid`)
    - `topdown_hero.json`: 4-direction top-down walk (down/up/right + mirrored left)
    - `tileset_grass.json`: 47-tile blob autotile from an RPG Maker A2-style source
    - `potion.json`: hue-shifted `$ramps`, `shade` rim lighting and `dither`
@@ -32,32 +32,53 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
    python "<skill dir>/scripts/spriteforge.py" render sprites/<name>.json --out sprites/<name>
    ```
    Add `--frames` for one PNG per frame. Several specs can be rendered at once (a whole UI kit): `render sprites/ui/*.json --out sprites/ui`. On `SPEC ERROR`, fix the spec and rerun.
-4. **Look at it**: open `<name>_preview.png` with the Read tool and critique it honestly: silhouette readable? proportions? outline clean? animation arcs and timing believable? pixels stray after rotation? tiles seamless in the demo map? Fix and re-render. Usually 1–3 passes.
+4. **Review it**: fix every warning in the render output's `lint` list, then open `<name>_preview.png` with the Read tool and go through the *Quality rules* below. Is the silhouette readable? Are there doubles or jaggies, pillow shading or banding? Does the outline follow the project's rule? Is there anticipation, are holds timed well, are the arcs right, is follow-through present, is the volume constant? Do the feet stay on the pivot? Does anything get cut at the edges? Are the tiles seamless in the demo map? Fix and re-render, usually 1–3 passes.
 5. **Deliver**: list the output files and give engine import notes (below). Show the preview or GIF to the user. If they use Unity, offer the importer (see *Unity*).
 
 If Pillow is missing: `python -m pip install pillow`.
 
-## Pixel-art quality rules
+## Quality rules (apply them to every sprite and animation)
 
-- **Design small, then scale.** For 128–256px output, design at 32–64px and set `scale` 2–8. True 256px detail drawn shape-by-shape is slow and looks less "pixel-art"; only do it when the user wants high-res.
-- **Limited palette** (8–16 colours). Default `sweetie16`; `pico8` also built in (`python spriteforge.py palettes`). Add custom keys as needed.
-- **Light from top-left**: use `"shade": {"light": ..., "dark": ...}` on a shape for automatic rim lighting (light on the lit edge, dark on the far edge; `dir` changes the light direction), plus one small white highlight.
-- **Hue-shifted ramps**: define `"$ramps": {"skin": {"base": "#e0a070", "steps": 5}}` in the palette → keys `skin0` (dark, bluer) … `skin4` (light, warmer). Shadows drift toward blue/purple and highlights toward yellow, which looks far better than darkening/lightening. `spriteforge.py ramp "#hex"` prints one.
-- **Dithering** for texture and soft transitions: shape `"dither": {"color": ..., "pattern": "25|50|75|checker|lines_h|lines_v", "region": [x0, y0, x1, y1]}`; gradients take `"dither": true`.
-- **1px dark outline** via `"outline": {"color": "0"}`; opt out per part (`"outline": false`) for shadows, glows, particles.
-- **Strong silhouette** first, details last. Avoid single stray pixels and 1px lines that wobble.
-- Ground shadow: semi-transparent ellipse (`#00000050`) as the first part, `outline: false`.
+These are not optional style tips: check each one while writing the spec and again when reviewing the preview. `render` also returns a `lint` list (and `spriteforge.py lint <spec>` prints it) with the rules it can measure; fix every warning or tell the user why it is intentional.
 
-## Animation rules
+### 1. Static art
 
-- Typical: idle 4–6 frames @ 6–8 fps; walk/run 6–8 @ 10–12; jump 6–8 @ 12; attack 4–6 @ 12–15; pickup/spin 6–8 @ 10–12.
-- Use **squash & stretch** (`sx`/`sy` around a pivot at the feet), **anticipation** (squash before a jump), **overshoot** and **follow-through**.
-- Looping anims: keyframes interpolate and wrap automatically when `loop` is true (default) — don't repeat the first pose at the end.
-- Jointed characters: put the pivot at the joint (shoulder, hip) and use `parent` so limbs follow the body. Rotations use **RotSprite** (default `"rotation": "rotsprite"`), which keeps pixel-art edges clean even at large angles (sword swings, falls). For stylised frame-by-frame poses use `variants` + a `variant` track.
-- **Reuse animations**: `"walk_left": {"from": "walk", "flip_x": true}`, `"reverse": true` (e.g. get-up from a fall), `"pingpong": true` (breathing, hovering).
-- **Top-down 4/8 directions**: one `variants` entry per facing (down, up, right, …) and one animation per direction; derive left with `flip_x` (see `topdown_hero.json`).
-- **Enemy/team variants and hit feedback**: `"recolors": {"red": {"9": "2", "8": "1"}}` exports `<name>_red_sheet.png`; `"effects": {"flash": "c", "silhouette": "0", "outline_only": "4"}` exports a white hit-flash sheet, a shadow silhouette and a selection outline, frame-aligned with the base sheet.
-- Prefer integer offsets for `x`/`y` so pixels stay crisp.
+- **Readable silhouette.** The sprite must be recognisable filled solid black (look at the `silhouette` effect if you export it). Keep arms and weapons off the body outline in key poses; don't let limbs merge into the torso.
+- **Limited palette: 4–16 colours per sprite**, shared across the project. No pure black `#000000` or pure white `#ffffff`: use a very dark blue/purple (sweetie16 `0` = `#1a1c2c`) and a cream/off-white (`c` = `#f4f4f4`). pico8 contains pure black, so avoid its `0` for fills. Lint warns about both rules.
+- **Hue shifting, not just brightness.** Build ramps with `"$ramps": {"skin": {"base": "#e0a070", "steps": 5}}` → keys `skin0` (shadow: darker, cooler, toward blue/purple) … `skin4` (light: warmer, toward yellow). `spriteforge.py ramp "#hex"` prints one. Never shade by only darkening the same hue.
+- **One outline rule for the whole project**: black/dark (`"outline": {"color": "0"}`), **sel-out** (`"outline": {"color": "0", "mode": "selout"}`: each outline pixel becomes a darker shade of the fill it touches, with the dark colour kept along the bottom) or no outline. Never mix them inside a kit. Shadows, glows, smears and particles opt out with `"outline": false`.
+- **Clean lines: no doubles, no jaggies.** A 1px line or edge must be 8-connected with no L-shaped corner pixels ("doubles"); curves must step in regular runs (1-1-2-2-3…, never 2-1-3-1). Lint flags L corners on the outline colour and isolated single pixels. Prefer `ellipse`/`circle`/`roundrect` and integer coordinates, and fix stray steps with `points` or `pixels` rows.
+- **No pillow shading, no banding.** Pick one light source (default top-left) and keep it for the whole project. Shade with `"shade": {"light": ..., "dark": ..., "dir": "tl"}` (light on the lit side, shadow on the opposite side, not a concentric ring), and use shapes that follow the volume. Never stack parallel 1px bands of successive ramp colours along an edge.
+- **Dither sparingly.** Use `dither` (`checker`/`50`, `25`, `75`, `lines_*`) only on large surfaces, skies, rough textures or big gradients. Lint warns on sprites of 32px or less, where it usually reads as noise.
+- **Exaggerated proportions at low resolution.** At 16–32px, make heads, hands, eyes and weapons larger than real proportions (the head is often 1/3–1/2 of the height) so actions and expressions read.
+- **Design small, then scale.** For 128–256px output, design at 32–64px and set `scale` 2–8. Only draw true 256px detail when the user asks for high resolution.
+- Ground shadow: a semi-transparent ellipse (`#00000050`) as the first part, with `outline: false`.
+
+### 2. Preparing a sprite to animate
+
+- **Separate parts like layers**: head, torso, front/back arm, front/back leg, accessories (sword, scarf, cape, hair), each a part with its `pivot` at the joint and a `parent`, so limbs move without redrawing what is behind them. Draw back limbs first and front limbs last. Start characters from `template humanoid`.
+- **Safety margin.** Give moving sprites a `"margin": [left, top, right, bottom]` (design px) so weapon arcs, jumps and falls are not cut. Typical values: `[8, 8, 8, 0]` for a 32px character with a weapon, `[0, 12, 0, 0]` for a jumper. The cell becomes size + margin, and it is still limited to 256 after `scale`. Lint warns when art touches the left, right or top edge.
+- **Fixed ground pivot.** Feet rest on the same row in every frame of idle/walk/run (lint checks the lowest pixel), and `"unity": {"ppu": ..., "pivot": [0.5, y]}` puts the pivot between the feet (lint checks that too). The sprite must never float or slide between frames unless the motion is intended (jump, knockback).
+
+### 3. Animation principles
+
+- **Anticipation**: 1–2 frames of the opposite motion before the action (crouch before a jump, wind-up before a hit).
+- **Timing & spacing**: frames don't all last the same. Use `"durations"`: either one value per frame in ms (`[80, 100, 160, 60, 140, 120]`), or holds on top of `fps` (`{"2": 160}`). Hold key poses (anticipation, impact, apex, landing) for 120–200 ms and keep fast in-betweens at 50–80 ms. Lint reminds you on attack, jump, hit and cast animations with uniform timing.
+- **Squash & stretch** with `sx`/`sy` around a pivot at the feet: squash on landing, stretch in the air. **Keep the volume**: when `sx` grows, `sy` shrinks (about `sx * sy ≈ 1`). Lint warns when an animation's pixel count changes by more than 30%.
+- **Smear frames**: for very fast swings, replace the weapon for one frame (`"visible"` tracks on the weapon and the smear part) with a `smear` shape, a tapered crescent from the start to the end of the arc (see `attack` in `humanoid.json`).
+- **Sub-pixel animation**: to move something by less than a pixel (breathing chest, eye drift, a glint), swap the colour/brightness of edge pixels with a `variant` track or a 1-frame colour change instead of moving it a whole pixel. Keep `x`/`y` offsets as integers.
+- **Follow-through & overlapping action**: hair, capes, scarves and tails start moving 1 frame after the body and stop 1 frame later. Use `"delay": 1` on a part's track (whole part) or on one property (`"rot": {"keys": [...], "delay": 1}`); see `scarf` in `humanoid.json`. Add `overshoot` with an extra key past the rest value.
+- **Arcs**: limbs and weapons travel on arcs. Animate with `rot` around joints (rendered with **RotSprite**, so large angles stay clean) rather than sliding with `x`/`y`.
+- Typical lengths: idle 4–6 frames @ 6–8 fps; walk/run 6–8 @ 10–12; jump 6–8; attack 4–6 (with holds); pickup/spin 6–8.
+- Looping animations wrap automatically when `loop` is true (the default), so don't repeat the first pose at the end. Reuse animations with `"from"` plus `flip_x` (walk_left), `reverse` (get up) or `pingpong` (breathing, hovering).
+- **Top-down 4/8 directions**: one `variants` entry per facing and one animation per direction; derive left with `flip_x` (`topdown_hero.json`).
+- **Enemy/team variants and hit feedback**: `"recolors": {"red": {"9": "2", "8": "1"}}` and `"effects": {"flash": "c", "silhouette": "0", "outline_only": "4"}` export extra sheets that line up frame by frame with the base sheet.
+
+### 4. Engine requirements (Unity)
+
+- **Uniform grid**: every cell of a sheet is the same size (size + margin, times scale), even when the art is smaller. SpriteForge always does this; never trim frames.
+- **Point filter, compression None, no mipmaps**: the importer sets them. For manual imports, tell the user to set them.
+- **One PPU for the whole game**: `"unity": {"ppu": N}` is in design pixels, normally the tile size (16 for 16px tiles), and SpriteForge multiplies it by `scale` for the texture. Use the same `ppu` for every sprite of a project so 1 unit equals 1 tile; lint warns when a game sprite has no `unity` block.
 
 ## UI rules (buttons, panels, icons, HUD)
 
