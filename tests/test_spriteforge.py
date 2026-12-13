@@ -207,6 +207,59 @@ class TestQualityTools(unittest.TestCase):
             self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
 
 
+class TestUI(unittest.TestCase):
+    def test_drop_shadow_under_art(self):
+        s = spec(drop_shadow={"color": "0", "offset": [0, 1]})
+        pal, anims = sf.validate(s)
+        f = sf.render_frame(s, pal, anims["idle"], 0, {})
+        self.assertEqual(f.getpixel((3, 6)), pal["0"])   # shadow row below the box
+        self.assertEqual(f.getpixel((3, 3)), pal["9"])   # art stays on top
+
+    def test_sheen_keeps_silhouette(self):
+        s = spec(size=[12, 12], parts=[{"id": "a", "shapes": [{"type": "rect", "box": [1, 1, 10, 10], "fill": "9"}]}],
+                 animations={"shine": {"frames": 6, "sheen": {"color": "c", "width": 2}}})
+        pal, anims = sf.validate(s)
+        frames = sf.anim_frames(s, pal, anims["shine"], {})
+        base = sf.render_frame(s, pal, anims["shine"], 0, {})
+        lit = [sum(1 for px in f.getdata() if px == pal["c"]) for f in frames]
+        self.assertTrue(any(lit[1:-1]))
+        for f in frames:
+            self.assertEqual(f.getchannel("A").tobytes(), base.getchannel("A").tobytes())
+
+    def test_ui_lint(self):
+        s = spec(size=[30, 10], scale=2, ui={"grid": 4},
+                 parts=[{"id": "b", "variants": [{"shapes": [{"type": "rect", "box": [0, 0, 29, 9], "fill": "9"}]},
+                                                 {"shapes": [{"type": "rect", "box": [0, 0, 29, 9], "fill": "8"}]}]}],
+                 animations={"normal": {"frames": 1, "tracks": {"b": {"variant": 0}}},
+                             "hover": {"frames": 1, "tracks": {"b": {"variant": 1}}},
+                             "open": {"frames": 12, "fps": 30}})
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("mixels", "grid", "missing ['pressed']", "not brighter", "no outline", "transition 'open'"):
+            self.assertIn(needle, text)
+
+    def test_ui_examples_are_lint_clean(self):
+        for name in ("ui_button", "ui_bar", "ui_bar_fill", "ui_cursor", "ui_icons", "ui_banner"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            cache = {}
+            rendered = {an: sf.anim_frames(s, pal, a, cache) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+
+    def test_install_unity_copies_editor_and_runtime(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(tmp, "Assets"))
+            out = sf.install_unity(tmp)
+            for f in ("Editor/SpriteForgeImporter.cs", "Runtime/SpriteForgeBar.cs",
+                      "Runtime/SpriteForgeUITransition.cs", "Runtime/SpriteForgeBob.cs"):
+                self.assertTrue(os.path.isfile(os.path.join(tmp, "Assets", "SpriteForge", f)), f)
+            self.assertIn("SpriteForgeBar.cs", out)
+        finally:
+            shutil.rmtree(tmp)
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

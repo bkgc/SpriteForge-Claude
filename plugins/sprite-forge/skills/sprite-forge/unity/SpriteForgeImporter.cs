@@ -15,7 +15,10 @@
 //                                             Full Rect mesh, pivot + PPU.
 //   <name>_tileset.png + .json             -> Sprite (Multiple) sliced into the 47 blob tiles,
 //                                             named <name>_tile_<index>_m<mask>.
-// Menu: Tools > SpriteForge > Reimport SpriteForge Assets
+// Menus: Tools > SpriteForge > Reimport SpriteForge Assets
+//        Tools > SpriteForge > UI > Setup Pixel-Perfect Canvas > 480x270 ... (Canvas Scaler + Pixel Perfect)
+//        Tools > SpriteForge > UI > Create Sprite Atlas From Selected Folder (Point, no compression)
+// UI specs (with a "ui" block) get AnimationClips that drive a UI Image instead of a SpriteRenderer.
 
 #if UNITY_EDITOR
 using System;
@@ -34,10 +37,12 @@ namespace SpriteForge.EditorTools
     [Serializable] internal class SFFrame { public string filename; public SFRect frame; public int duration; }
     [Serializable] internal class SFTag { public string name; public int from; public int to; public float fps; public bool loop; public int row; }
     [Serializable] internal class SFUnity { public float ppu; public float[] pivot; }
+    [Serializable] internal class SFUi { public int[] reference_resolution; public int grid; }
     [Serializable] internal class SFMeta
     {
         public string app; public string image; public SFSize size; public SFSize cell; public SFSize tile;
-        public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public string variant_of;
+        public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public SFUi ui;
+        public string variant_of;
     }
     [Serializable] internal class SFTile { public int index, mask, x, y, w, h; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFMeta meta; }
@@ -267,7 +272,12 @@ namespace SpriteForge.EditorTools
                 // hold the last frame for its full duration
                 keys.Add(new ObjectReferenceKeyframe { time = t, value = keys[keys.Count - 1].value });
 
-                var binding = EditorCurveBinding.PPtrCurve("", typeof(SpriteRenderer), "m_Sprite");
+                // UI specs ("ui" block) animate a UI Image; everything else a SpriteRenderer.
+                // (JsonUtility creates an empty SFUi when the block is missing, so test its fields.)
+                SFUi ui = info.doc.meta.ui;
+                bool isUi = ui != null && (ui.grid > 0 || (ui.reference_resolution != null && ui.reference_resolution.Length == 2));
+                var binding = EditorCurveBinding.PPtrCurve("", isUi ? typeof(UnityEngine.UI.Image) : typeof(SpriteRenderer),
+                                                           "m_Sprite");
                 AnimationUtility.SetObjectReferenceCurve(clip, binding, keys.ToArray());
                 AnimationClipSettings cs = AnimationUtility.GetAnimationClipSettings(clip);
                 cs.loopTime = tag.loop;
@@ -281,8 +291,8 @@ namespace SpriteForge.EditorTools
             if (clips.Count > 0 && string.IsNullOrEmpty(info.doc.meta.variant_of))
             {
                 string ctrlPath = $"{animDir}/{info.prefix}.controller";
-                AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath)
-                                          ?? AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+                AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath);
+                if (ctrl == null) ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
                 AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
                 foreach (AnimationClip clip in clips)
                 {
@@ -301,6 +311,76 @@ namespace SpriteForge.EditorTools
 
     internal static class SpriteForgeMenu
     {
+        // ---------- Pixel-perfect UI canvas
+        const string CanvasMenu = "Tools/SpriteForge/UI/Setup Pixel-Perfect Canvas/";
+        [MenuItem(CanvasMenu + "320x180 (16:9)")] static void C320() => SetupCanvas(320, 180);
+        [MenuItem(CanvasMenu + "480x270 (16:9)")] static void C480() => SetupCanvas(480, 270);
+        [MenuItem(CanvasMenu + "640x360 (16:9)")] static void C640() => SetupCanvas(640, 360);
+        [MenuItem(CanvasMenu + "180x320 (9:16 mobile)")] static void C180() => SetupCanvas(180, 320);
+        [MenuItem(CanvasMenu + "270x480 (9:16 mobile)")] static void C270() => SetupCanvas(270, 480);
+        [MenuItem(CanvasMenu + "360x640 (9:16 mobile)")] static void C360() => SetupCanvas(360, 640);
+
+        // Selected canvases, or every root canvas in the open scenes.
+        static void SetupCanvas(int w, int h)
+        {
+            var canvases = Selection.gameObjects.Select(g => g.GetComponentInParent<Canvas>())
+                                    .Where(c => c != null).Select(c => c.rootCanvas).Distinct().ToList();
+            if (canvases.Count == 0)
+                canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Where(c => c.isRootCanvas).ToList();
+            if (canvases.Count == 0)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "There is no Canvas in the open scene. Create one (GameObject > UI > Canvas) and run this again.", "OK");
+                return;
+            }
+            foreach (Canvas c in canvases)
+            {
+                Undo.RecordObject(c, "SpriteForge pixel-perfect canvas");
+                c.pixelPerfect = true;
+                var scaler = c.GetComponent<UnityEngine.UI.CanvasScaler>();
+                if (scaler == null) scaler = Undo.AddComponent<UnityEngine.UI.CanvasScaler>(c.gameObject);
+                Undo.RecordObject(scaler, "SpriteForge pixel-perfect canvas");
+                scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(w, h);
+                scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                scaler.matchWidthOrHeight = w >= h ? 1f : 0f; // keep the short side's pixel scale
+                scaler.referencePixelsPerUnit = 100f;          // SpriteForge UI sprites use PPU 100 -> 1 texel = 1 UI px
+                EditorUtility.SetDirty(c);
+            }
+            Debug.Log($"SpriteForge: {canvases.Count} canvas(es) set to Scale With Screen Size {w}x{h} + Pixel Perfect. " +
+                      "Use window sizes that are integer multiples of it (e.g. 1920x1080 = 4x 480x270).");
+        }
+
+        // ---------- Sprite Atlas for UI
+        [MenuItem("Tools/SpriteForge/UI/Create Sprite Atlas From Selected Folder")]
+        static void CreateAtlas()
+        {
+            string folder = AssetDatabase.GetAssetPath(Selection.activeObject);
+            if (string.IsNullOrEmpty(folder) || !AssetDatabase.IsValidFolder(folder))
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "Select the folder with your UI sprites in the Project window first.", "OK");
+                return;
+            }
+            var atlas = new UnityEngine.U2D.SpriteAtlas();
+            UnityEditor.U2D.SpriteAtlasExtensions.SetPackingSettings(atlas, new UnityEditor.U2D.SpriteAtlasPackingSettings
+            {
+                enableRotation = false, enableTightPacking = false, padding = 2, blockOffset = 1,
+            });
+            UnityEditor.U2D.SpriteAtlasExtensions.SetTextureSettings(atlas, new UnityEditor.U2D.SpriteAtlasTextureSettings
+            {
+                filterMode = FilterMode.Point, generateMipMaps = false, sRGB = true, readable = false,
+            });
+            UnityEditor.U2D.SpriteAtlasExtensions.SetPlatformSettings(atlas, new TextureImporterPlatformSettings
+            {
+                name = "DefaultTexturePlatform", textureCompression = TextureImporterCompression.Uncompressed,
+                maxTextureSize = 2048, format = TextureImporterFormat.Automatic,
+            });
+            UnityEditor.U2D.SpriteAtlasExtensions.Add(atlas, new[] { AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(folder) });
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/{Path.GetFileName(folder)}_UI.spriteatlas");
+            AssetDatabase.CreateAsset(atlas, path);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"SpriteForge: created {path} (Point, no compression, no rotation/tight packing, padding 2)");
+        }
+
         [MenuItem("Tools/SpriteForge/Reimport SpriteForge Assets")]
         static void ReimportAll()
         {

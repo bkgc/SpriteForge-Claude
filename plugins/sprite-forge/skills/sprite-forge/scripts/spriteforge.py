@@ -934,6 +934,20 @@ def validate(spec):
         for tid in (a.get("tracks") or {}):
             if tid not in ids:
                 raise SpecError(f"animation '{an}': track for unknown part '{tid}'")
+    for an, a in anims.items():
+        sh = a.get("sheen")
+        if sh is not None and not isinstance(sh, dict):
+            raise SpecError(f"animation '{an}': 'sheen' must be an object like {{\"color\": \"c\", \"width\": 2}}")
+    ds = spec.get("drop_shadow")
+    if ds is not None:
+        if not isinstance(ds, dict) or not (isinstance(ds.get("offset", [0, 1]), list) and len(ds.get("offset", [0, 1])) == 2):
+            raise SpecError("'drop_shadow' must be {\"color\": c, \"offset\": [dx, dy]}")
+        color(pal, ds.get("color", "0"))
+    ui = spec.get("ui")
+    if ui is not None:
+        rr = ui.get("reference_resolution") if isinstance(ui, dict) else None
+        if rr is not None and not (isinstance(rr, list) and len(rr) == 2 and all(isinstance(v, int) and v > 0 for v in rr)):
+            raise SpecError("'ui.reference_resolution' must be [width, height], e.g. [480, 270]")
     for vname, mapping in (spec.get("recolors") or {}).items():
         if not isinstance(mapping, dict):
             raise SpecError(f"recolor '{vname}' must map palette keys to colours")
@@ -946,6 +960,54 @@ def validate(spec):
         if not isinstance(val, (str, bool)):
             raise SpecError(f"effect '{ename}' takes a colour (or true for the default)")
     return pal, anims
+
+
+def drop_shadow(frame: Image.Image, col, offset) -> Image.Image:
+    """Solid shadow of the whole silhouette, shifted by `offset` px, behind the art (UI contrast)."""
+    dx, dy = int(offset[0]), int(offset[1])
+    mask = frame.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+    sh = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+    sh.paste(Image.new("RGBA", frame.size, col), (dx, dy), mask)
+    sh.alpha_composite(frame)
+    return sh
+
+
+def apply_sheen(frames, sheen, pal, scale, outline_col):
+    """Diagonal light band sweeping across the art over the animation (UI attention micro-animation).
+    Only opaque, non-outline pixels are lit, so the silhouette never changes."""
+    col = color(pal, sheen.get("color", "c"))
+    width = int(sheen.get("width", 2))
+    op = float(sheen.get("opacity", 1.0))
+    direction = sheen.get("direction", "/")
+    n = len(frames)
+    out = []
+    for k, fr in enumerate(frames):
+        W, H = fr.width // scale, fr.height // scale
+        span = W + H + 2 * width
+        pos = -width + (span - width) * (k / (n - 1) if n > 1 else 0.5)
+        f = fr.copy()
+        px = f.load()
+        for y in range(fr.height):
+            for x in range(fr.width):
+                c = px[x, y]
+                if c[3] < 255 or c == outline_col:
+                    continue
+                X, Y = x // scale, y // scale
+                d = X + Y if direction == "/" else X - Y + H  # "/" band: constant x+y; "\\" band: x-y
+                if pos <= d < pos + width:
+                    px[x, y] = tuple(round(c[j] + (col[j] - c[j]) * op) for j in range(3)) + (255,)
+        out.append(f)
+    return out
+
+
+def anim_frames(spec, pal, anim, cache):
+    """Render one animation: frames, post-processing (flip/reverse/pingpong) and sheen."""
+    frames = post_process([render_frame(spec, pal, anim, i, cache) for i in range(anim["frames"])], anim)
+    if anim.get("sheen"):
+        ol = spec.get("outline")
+        oc = color(pal, ol.get("color", "0")) if ol and ol.get("mode", "solid") == "solid" else None
+        frames = apply_sheen(frames, anim["sheen"], pal, spec.get("scale", 1), oc)
+    return frames
 
 
 def margins(spec):
@@ -1044,6 +1106,9 @@ def render_frame(spec, pal, anim, i, cache):
     if ol:
         frame = outline(frame, outlined, color(pal, ol.get("color", "0")), bool(ol.get("diagonal", False)),
                         ol.get("mode", "solid"), list(dict.fromkeys(pal.values())))
+    ds = spec.get("drop_shadow")
+    if ds:
+        frame = drop_shadow(frame, color(pal, ds.get("color", "0")), ds.get("offset", [0, 1]))
     sc = spec.get("scale", 1)
     if sc > 1:
         frame = frame.resize((CW * sc, CH * sc), Image.NEAREST)
@@ -1342,7 +1407,7 @@ def lint(spec, pal, anims, rendered):
 
     is_ui = bool(spec.get("nine_slice")) or all(a["frames"] == 1 for a in anims.values())
     spec_txt = json.dumps({k: v for k, v in spec.items() if k != "_dir"})
-    ui_like = is_ui or any(f'"type": "{t}"' in spec_txt for t in ("text", "bevel", "gradient"))
+    ui_like = is_ui or bool(spec.get("ui")) or any(f'"type": "{t}"' in spec_txt for t in ("text", "bevel", "gradient"))
     pivot = (spec.get("unity") or {}).get("pivot")
     for an, frs in frames_by_anim.items():
         counts, bottoms, edge = [], [], False
@@ -1358,7 +1423,7 @@ def lint(spec, pal, anims, rendered):
         if edge:
             warns.append(f"{an}: art touches the left/right/top edge of the cell and may be cut off; add a "
                          "'margin' (e.g. [8, 8, 8, 0]) so swings, jumps and falls fit")
-        if len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
+        if not ui_like and len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
                 and not any(k in an for k in ("death", "die", "spawn", "appear", "vanish", "fade", "pickup", "spin",
                                              "turn", "flip", "coin")):
             warns.append(f"{an}: pixel mass varies {min(counts)}..{max(counts)} between frames; keep volume "
@@ -1416,6 +1481,94 @@ def lint(spec, pal, anims, rendered):
     if not spec.get("unity") and not ui_like and not spec.get("tileset"):
         warns.append("no 'unity' block: set {\"ppu\": <game PPU, e.g. tile size>, \"pivot\": [0.5, feet]} "
                      "so every sprite shares one PPU and stands on its pivot")
+    if ui_like and not spec.get("tileset"):
+        warns += lint_ui(spec, pal, anims, frames_by_anim, spec_txt)
+    return warns
+
+
+TRANSITION_WORDS = ("open", "close", "show", "hide", "appear", "enter", "exit", "popup", "unfold")
+STATE_NAMES = ("normal", "hover", "pressed", "disabled", "selected")
+
+
+def _stats(img):
+    lum = sat = n = 0
+    for r, g, b, a in img.getdata():
+        if a < 128:
+            continue
+        mx, mn = max(r, g, b), min(r, g, b)
+        lum += 0.299 * r + 0.587 * g + 0.114 * b
+        sat += (mx - mn) / mx if mx else 0
+        n += 1
+    return (lum / n, sat / n) if n else (0, 0)
+
+
+def lint_ui(spec, pal, anims, frames, spec_txt):
+    """UI-specific checks: mixels, grid, states, contrast, colour hierarchy, icon grid, fonts, timing."""
+    warns = []
+    role = (spec.get("ui") or {}).get("role")  # "fill": bar fills/inner pieces sized by their frame
+    sc = spec.get("scale", 1)
+    if sc > 1:
+        warns.append(f"ui: 'scale' {sc} bakes bigger pixels into the texture (mixels next to 1x art); render UI at "
+                     "scale 1 and let the Canvas Scaler enlarge the whole UI by an integer factor")
+    grid = int((spec.get("ui") or {}).get("grid", 4))
+    W, H = spec["size"]
+    if role != "fill" and (W % grid or H % grid):
+        warns.append(f"ui: canvas {W}x{H} is not on the {grid}px grid; use sizes that are multiples of {grid} so "
+                     "elements line up without half-pixel offsets")
+    names = set(anims)
+    if names & {"hover", "pressed", "disabled", "selected"}:
+        missing = [n for n in ("normal", "hover", "pressed") if n not in names]
+        if missing:
+            warns.append(f"ui: button states missing {missing}; every button needs normal, hover and pressed")
+        st = {n: _stats(frames[n][0]) for n in STATE_NAMES if n in frames}
+        if "normal" in st and "hover" in st and st["hover"][0] <= st["normal"][0]:
+            warns.append("ui: hover is not brighter than normal; make it one step lighter (or add a cursor)")
+        if "normal" in st and "pressed" in st:
+            if frames["pressed"][0].tobytes() == frames["normal"][0].tobytes():
+                warns.append("ui: pressed looks identical to normal; move the face down 1-2px and remove the bottom lip")
+            elif st["pressed"][0] > st["normal"][0] + 4:
+                warns.append("ui: pressed is brighter than normal; pressed should read as pushed in (darker, inset)")
+        if "normal" in st and "disabled" in st and st["disabled"][1] >= st["normal"][1] * 0.8:
+            warns.append("ui: disabled is still saturated; use greys/desaturated colours and drop the highlight")
+    if role != "fill" and not spec.get("outline") and not spec.get("drop_shadow"):
+        warns.append("ui: no outline and no drop_shadow; add a dark 1px outline or a 1-2px solid 'drop_shadow' so "
+                     "the element stays readable over bright or busy backgrounds")
+    if spec.get("nine_slice") and not (names & set(STATE_NAMES[1:])):
+        first = next(iter(frames.values()))[0]
+        if _stats(first)[1] > 0.5:
+            warns.append("ui: this panel/background is very saturated; keep menu backgrounds muted and save saturated, "
+                         "bright colours for interactive elements, bars and alerts")
+    single = all(a["frames"] == 1 for a in anims.values())
+    if single and role != "fill" and not spec.get("nine_slice") and '"type": "text"' not in spec_txt \
+            and "bevel" not in spec_txt:
+        if max(W, H) not in (8, 12, 16, 24, 32):
+            warns.append(f"ui: icon canvas {W}x{H}; draw icons on an 8, 12, 16 (or 24/32) px grid with a bold silhouette")
+    if '"font"' in spec_txt:
+        def walk(o):
+            if isinstance(o, dict):
+                if o.get("type") == "text" and o.get("font"):
+                    yield o
+                for v in o.values():
+                    yield from walk(v)
+            elif isinstance(o, list):
+                for v in o:
+                    yield from walk(v)
+        for t in walk(spec.get("parts")):
+            nat = t.get("font_native")
+            if not nat:
+                warns.append(f"ui: text '{t.get('text', '')}' uses a .ttf without 'font_native'; pixel fonts must be "
+                             "used at their native size or an integer multiple (set font_native and font_size)")
+            elif t.get("font_size", nat) % nat:
+                warns.append(f"ui: font_size {t.get('font_size')} is not a multiple of the font's native {nat}px; "
+                             "it will render blurry/deformed")
+    for an, a in anims.items():
+        total = sum(anim_durations(a))
+        if any(w in an for w in TRANSITION_WORDS) and (a["frames"] > 8 or total > 200):
+            warns.append(f"ui: transition '{an}' takes {a['frames']} frames / {total} ms; keep menu transitions to "
+                         "4-8 frames at ~60 fps (about 70-130 ms) so they feel snappy")
+    if any(w in spec["name"] for w in ("cursor", "selector", "pointer")) and \
+            not any(a["frames"] > 1 and a.get("loop", True) for a in anims.values()):
+        warns.append("ui: a cursor/selector should loop a small animation (blink or 1px bob) to show what is active")
     return warns
 
 
@@ -1435,7 +1588,7 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     cache = {}
     rendered = {}
     for an, a in anims.items():
-        rendered[an] = post_process([render_frame(spec, pal, a, i, cache) for i in range(a["frames"])], a)
+        rendered[an] = anim_frames(spec, pal, a, cache)
 
     meta_extra = {}
     border = None
@@ -1445,6 +1598,8 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
         meta_extra["nine_slice"] = {"left": border[0], "top": border[1], "right": border[2], "bottom": border[3]}
         meta_extra["unity_border_LBRT"] = [border[0], border[3], border[2], border[1]]
         meta_extra["godot_patch_margins"] = dict(meta_extra["nine_slice"])
+    if spec.get("ui"):
+        meta_extra["ui"] = spec["ui"]
     if spec.get("unity"):
         u = dict(spec["unity"])
         if "ppu" in u:  # spec PPU is in design pixels; the texture is `scale` times larger
@@ -1579,11 +1734,16 @@ def install_unity(project):
     assets = os.path.join(project, "Assets")
     if not os.path.isdir(assets):
         raise SpecError(f"'{project}' is not a Unity project (no Assets folder)")
-    dst_dir = os.path.join(assets, "SpriteForge", "Editor")
-    os.makedirs(dst_dir, exist_ok=True)
-    dst = os.path.join(dst_dir, "SpriteForgeImporter.cs")
-    shutil.copyfile(UNITY_SCRIPT, dst)
-    return dst
+    copied = []
+    for sub_src, sub_dst in (("", "Editor"), ("Runtime", "Runtime")):
+        src_dir = os.path.join(SKILL_DIR, "unity", sub_src)
+        dst_dir = os.path.join(assets, "SpriteForge", sub_dst)
+        for fn in sorted(os.listdir(src_dir)):
+            if fn.endswith(".cs"):
+                os.makedirs(dst_dir, exist_ok=True)
+                shutil.copyfile(os.path.join(src_dir, fn), os.path.join(dst_dir, fn))
+                copied.append(os.path.join(dst_dir, fn))
+    return "\n".join(copied)
 
 
 def main(argv=None):
@@ -1618,6 +1778,17 @@ def main(argv=None):
                 if many and out:
                     out = os.path.join(out, load_spec(sp).get("name", os.path.splitext(os.path.basename(sp))[0]))
                 results.append(render(sp, out, a.frames, a.zoom))
+            if many:
+                # UI kit: every UI element rendered together must share one pixel scale
+                specs_ = {sp: load_spec(sp) for sp in a.spec}
+                scales = {sp: d.get("scale", 1) for sp, d in specs_.items() if d.get("ui")}
+                if len(set(scales.values())) > 1:
+                    msg = ("kit: UI specs rendered together use different scales " +
+                           ", ".join(f"{os.path.basename(k)}={v}" for k, v in scales.items()) +
+                           " -> mixed pixel sizes (mixels); give every element of a game the same pixel scale")
+                    for sp, r_ in zip(a.spec, results):
+                        if sp in scales:
+                            r_.setdefault("lint", []).append(msg)
             print(json.dumps(results if many else results[0], indent=2))
         elif a.cmd == "lint":
             total = 0
@@ -1628,8 +1799,7 @@ def main(argv=None):
                     print(f"{sp}: tileset (check the demo map in the preview)")
                     continue
                 cache = {}
-                rendered = {an: post_process([render_frame(spec, pal, an_, i, cache) for i in range(an_["frames"])],
-                                             an_) for an, an_ in anims.items()}
+                rendered = {an: anim_frames(spec, pal, an_, cache) for an, an_ in anims.items()}
                 ws = lint(spec, pal, anims, rendered)
                 total += len(ws)
                 print(f"{sp}: " + ("OK" if not ws else f"{len(ws)} warning(s)"))

@@ -1,0 +1,114 @@
+{
+  "frames": [
+    {
+      "filename": "cursor_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 167
+    },
+    {
+      "filename": "cursor_idle_1",
+      "frame": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 167
+    },
+    {
+      "filename": "cursor_idle_2",
+      "frame": {
+        "x": 24,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 167
+    },
+    {
+      "filename": "cursor_idle_3",
+      "frame": {
+        "x": 36,
+        "y": 0,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 167
+    },
+    {
+      "filename": "cursor_select_0",
+      "frame": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 50
+    },
+    {
+      "filename": "cursor_select_1",
+      "frame": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 50
+    },
+    {
+      "filename": "cursor_select_2",
+      "frame": {
+        "x": 24,
+        "y": 12,
+        "w": 12,
+        "h": 12
+      },
+      "duration": 50
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "cursor_sheet.png",
+    "size": {
+      "w": 48,
+      "h": 24
+    },
+    "cell": {
+      "w": 12,
+      "h": 12
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward",
+        "fps": 6,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "select",
+        "from": 4,
+        "to": 6,
+        "direction": "forward",
+        "fps": 20,
+        "loop": false,
+        "row": 1
+      }
+    ],
+    "ui": {
+      "reference_resolution": [
+        480,
+        270
+      ],
+      "grid": 4
+    }
+  }
+}

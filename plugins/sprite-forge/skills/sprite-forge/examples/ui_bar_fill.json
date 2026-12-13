@@ -1,0 +1,176 @@
+{
+  "name": "barfill",
+  "size": [
+    42,
+    5
+  ],
+  "scale": 1,
+  "ui": {
+    "reference_resolution": [
+      480,
+      270
+    ],
+    "grid": 4,
+    "role": "fill"
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "fill",
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                4
+              ],
+              "fill": "2"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                0
+              ],
+              "fill": "3"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                4,
+                41,
+                4
+              ],
+              "fill": "1"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                4
+              ],
+              "fill": "9"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                0
+              ],
+              "fill": "a"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                4,
+                41,
+                4
+              ],
+              "fill": "8"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                4
+              ],
+              "fill": "6"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                0
+              ],
+              "fill": "5"
+            },
+            {
+              "type": "rect",
+              "box": [
+                0,
+                4,
+                41,
+                4
+              ],
+              "fill": "7"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "rect",
+              "box": [
+                0,
+                0,
+                41,
+                4
+              ],
+              "fill": "4"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "hp": {
+      "frames": 1,
+      "tracks": {
+        "fill": {
+          "variant": 0
+        }
+      }
+    },
+    "mp": {
+      "frames": 1,
+      "tracks": {
+        "fill": {
+          "variant": 1
+        }
+      }
+    },
+    "xp": {
+      "frames": 1,
+      "tracks": {
+        "fill": {
+          "variant": 2
+        }
+      }
+    },
+    "trail": {
+      "frames": 1,
+      "tracks": {
+        "fill": {
+          "variant": 3
+        }
+      }
+    }
+  }
+}

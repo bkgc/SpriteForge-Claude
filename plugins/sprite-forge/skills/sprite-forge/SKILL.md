@@ -16,8 +16,10 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
    - `slime.json`: squash & stretch with volume kept, blink, timed jump, sel-out outline
    - `robot.json`: jointed limbs with `parent` + walk cycle
    - `gem_256.json`: 64px design upscaled to 256 with `scale`
-   - `ui_button.json`: 9-slice button with normal/hover/pressed/disabled states
-   - `ui_panel.json`: 9-slice window/panel
+   - `ui_button.json`: 9-slice button with normal/hover/pressed/disabled states and a sheen animation
+   - `ui_bar.json` + `ui_bar_fill.json`: 9-slice bar frame with a drop shadow, fills (hp/mp/xp) and a damage trail demo
+   - `ui_cursor.json`: selector arrow with a looping 1px bob and a select pop
+   - `ui_panel.json`: muted 9-slice window/panel with a drop shadow
    - `ui_icons.json`: an icon set (one PNG per icon) from one spec
    - `ui_banner.json`: dithered gradient banner with pixel-font text (`¡Victoria!`)
    - `humanoid.json`: **full character rig** (idle, walk, walk_left via `flip_x`, run, attack with holds and a smear frame, hurt, death), with a scarf that has follow-through, a safety `margin`, `recolors`, `effects` and a `unity` pivot. Start every side-view character from this (`template humanoid`)
@@ -80,16 +82,46 @@ These are not optional style tips: check each one while writing the spec and aga
 - **Point filter, compression None, no mipmaps**: the importer sets them. For manual imports, tell the user to set them.
 - **One PPU for the whole game**: `"unity": {"ppu": N}` is in design pixels, normally the tile size (16 for 16px tiles), and SpriteForge multiplies it by `scale` for the texture. Use the same `ppu` for every sprite of a project so 1 unit equals 1 tile; lint warns when a game sprite has no `unity` block.
 
-## UI rules (buttons, panels, icons, HUD)
+## UI rules (buttons, panels, bars, icons, cursors, HUD)
 
-- **One spec per element; one single-frame animation per state.** Draw each state as a `variant` and add `"normal"`, `"hover"`, `"pressed"`, `"disabled"` (and `"selected"` if needed) animations with `"frames": 1` → you get `button_normal.png`, `button_hover.png`... ready for sprite swapping.
-- **State language**: hover = one step lighter; pressed = darker, bevel `inset: true`, content moved down 1–2px (drop the bottom lip); disabled = greys from the palette, no highlight.
-- **9-slice anything that stretches** (buttons, panels, bars, tooltips, dialogue boxes): set `"nine_slice": [left, top, right, bottom]` so corners and the bevel stay inside the borders and the centre is a flat colour or a pattern that survives stretching. Check the magenta guides and the stretched test in the preview.
-- **Don't bake localisable text into stretchable backgrounds.** Leave labels to the engine (TextMeshPro / Godot Label with a pixel font). Bake text only into fixed art: logos, titles, banners, badges, numbers on icons.
-- **A kit must look like one family**: same palette, outline, corner radius, bevel size and light direction across every element. Write all of a kit's specs before rendering, then render them together.
-- **Icons**: 16×16 or 24×24 design (scale 2–4), a readable silhouette, 1px outline, one highlight; put a whole set in one spec as variants.
-- **Bars** (health/XP): make the frame (9-slice) and the fill as separate sprites so the engine can scale the fill (Image Type *Filled* in Unity, TextureProgressBar in Godot).
-- UI shapes: `bevel` (raised or inset box), `gradient` (banded or dithered, optionally rounded), `text` (built-in 5×7 pixel font with lowercase, accents `áéíóúüñ`, `¿ ¡`, or `font` with a .ttf pixel font).
+Apply these to every UI element together with the static-art rules above. `lint` checks the measurable ones for any spec that has a `"ui"` block (always add one to UI specs).
+
+### 1. Scale and resolution: no mixels
+
+- **One pixel size for the whole screen.** Render UI at `"scale": 1`, in the same pixel size as the game art, and let the engine enlarge the whole canvas by an integer factor (1x, 2x, 3x…). Never bake a 2x/4x UI next to 1x sprites, and never let the engine stretch a single element to a free size. Lint warns on UI with `scale > 1` and on a kit rendered with mixed scales.
+- **Divisible base resolution.** Pick the game's native UI resolution and record it in every UI spec: `"ui": {"reference_resolution": [480, 270], "grid": 4}`. Good choices are 320×180, 480×270 or 640×360, or 180×320 / 270×480 / 360×640 for portrait mobile; they all scale cleanly to 16:9 / 9:16 screens. Size elements for that resolution (a 480×270 HUD bar is around 48–96 px wide).
+- **Grid.** Element sizes, borders and the spacing you suggest for the layout are multiples of 4 (or 8) px (`ui.grid`). Lint warns when a canvas is off-grid. Bar fills and other inner pieces sized by their frame set `"role": "fill"` to skip that check.
+
+### 2. Static design
+
+- **9-slice everything that resizes** (windows, dialogs, buttons, bars, tooltips): `"nine_slice": [l, t, r, b]`. Decorative corners stay inside the borders, and edges and centre are flat or tileable. Check the stretched test and magenta guides in the preview.
+- **Contrast against any background**: a dark 1px `outline` and/or a solid 1–2 px `"drop_shadow": {"color": "0", "offset": [0, 1]}` under panels, buttons and bars, so they survive explosions and bright scenes. Leave room for the shadow inside the canvas, below the art. Lint warns when both are missing.
+- **Pixel fonts only, at native size.** The built-in font is 5×7: use `size` 1, 2 or 3 (integers only). A `.ttf` must be a pixel font: set `font_native` (its design size) and a `font_size` that is a multiple of it (8 → 8/16/24); lint checks this. Never use vector fonts like Arial on pixel art, and recommend the same rule for engine text (TextMeshPro with a pixel font at its native size multiple, Filter Point).
+- **Ultra-readable icons**: 8×8, 12×12 or 16×16 grids (24/32 for large ones) with a bold silhouette (heart, sword, coin) rather than inner detail, a 1px outline and one highlight. Put a set in one spec as variants. Lint warns on other sizes.
+- **Colour hierarchy**: menu backgrounds and panels use muted, desaturated colours (slates and greys). The most saturated and brightest colours are reserved for interactive and important things: the active button, bars, alerts. Lint warns on very saturated panels.
+- Don't bake localisable text into stretchable backgrounds. Leave labels to the engine; bake text only into logos, titles, badges and numbers on icons.
+- **A kit is one family**: same palette, outline, drop shadow, corner radius, bevel size, light direction and scale. Write the whole kit, then render it together (`render ui/*.json`) so the kit checks run.
+
+### 3. States and animation (juice and feedback)
+
+- **Button states, at least normal, hover and pressed** (plus disabled/selected as needed), as single-frame animations:
+  - normal: raised bevel, lit top edge.
+  - hover/selected: one step brighter, or a cursor next to it.
+  - pressed: the face moves down 1–2 px and the bottom lip/shadow disappears (`bevel` with `inset: true`), darker.
+  - disabled: desaturated greys, no highlight.
+  Lint checks that the states exist and that their brightness and saturation follow this order.
+- **Bars with a damage trail**: the frame is a 9-slice sprite; the fill and a white/yellow `trail` are separate sprites (`role: "fill"`, see `ui_bar.json` + `ui_bar_fill.json`). In Unity, `SpriteForgeBar` drops the fill at once and lets the trail follow after a short delay. Add a `demo_*` animation to show the effect in the preview.
+- **Transitions in 4–8 frames at ~60 fps** (about 70–130 ms): unfold from the centre, slide from an edge, or blinds. Name them `open`/`close`/`show`/`hide` (lint warns when they are longer than 8 frames or 200 ms). In Unity use `SpriteForgeUITransition`: every step is snapped to whole pixels and there are no half-transparent fades.
+- **Attention micro-animations**: a diagonal sheen across important buttons, coins and items every few seconds (an animation with `"sheen": {"color": "c", "width": 3, "opacity": 0.6}` and a long hold on the last frame, e.g. `"durations": {"7": 1500}`). Notification icons float 1 px up and down (an `x`/`y` track, or `SpriteForgeBob` in Unity).
+- **Living cursors and selectors**: an arrow, hand or frame that loops a blink or a 1 px bob (`ui_cursor.json`), plus a quick `select` pop. Lint warns when a spec named cursor/selector/pointer has no looping animation.
+- UI shapes: `bevel`, `gradient` (banded or dithered), `text`, `smear`. Use `drop_shadow` on the spec and `sheen` on animations.
+
+### 4. Unity
+
+- **Canvas**: *Tools → SpriteForge → UI → Setup Pixel-Perfect Canvas → 480x270* (or another preset) sets the selected or all root Canvases to *Scale With Screen Size* with that reference resolution, *Pixel Perfect* on and Reference PPU 100. Tell the user to keep UI sprites at PPU 100 (the default when the spec has no `unity.ppu`) so 1 texel equals 1 UI pixel.
+- **9-slice**: the importer writes the borders. Set the `Image` to *Sliced* (or *Tiled* for patterned centres) and use *Sprite Swap* transitions for button states.
+- **Sprite Atlas**: select the UI folder → *Tools → SpriteForge → UI → Create Sprite Atlas From Selected Folder* (Point, compression None, no rotation or tight packing, padding 2).
+- **Animations of UI specs** (sheen, cursor) are imported as clips that drive `Image.sprite`. Runtime helpers are installed with `install-unity`: `SpriteForgeBar`, `SpriteForgeUITransition`, `SpriteForgeBob`.
 
 ## Tilesets (autotile)
 
@@ -113,7 +145,7 @@ It needs the *2D Sprite* package. From then on, copying the output folder into `
 
 **Unity (manual)**: Texture Type *Sprite (2D and UI)*, Sprite Mode *Multiple*, Filter Mode *Point*, Compression *None*; Sprite Editor → Slice → *Grid By Cell Size* = `meta.cell`.
 
-**Unity UI**: per-state PNGs → Texture Type *Sprite (2D and UI)*, Mesh Type *Full Rect*, Filter *Point*, Compression *None*. For 9-slice, open the Sprite Editor and type the border from `meta.unity_border_LBRT` in the JSON (L, B, R, T order), then on the `Image` component set Image Type *Sliced*. Button → Transition *Sprite Swap*: Highlighted = hover, Pressed = pressed, Disabled = disabled. Canvas Scaler *Scale With Screen Size* and integer multiples keep pixels crisp.
+**Unity UI** (manual): per-state PNGs → Texture Type *Sprite (2D and UI)*, Mesh Type *Full Rect*, Filter *Point*, Compression *None*. For 9-slice, open the Sprite Editor and type the border from `meta.unity_border_LBRT` in the JSON (L, B, R, T order), then on the `Image` component set Image Type *Sliced*. Button → Transition *Sprite Swap*: Highlighted = hover, Pressed = pressed, Disabled = disabled. Canvas Scaler *Scale With Screen Size* and integer multiples keep pixels crisp.
 
 **Godot 4**: import with Filter *Nearest*; use `AnimatedSprite2D` → SpriteFrames → "Add frames from sprite sheet", with horizontal = max frames and vertical = number of animations. UI: `TextureButton` (normal/hover/pressed/disabled textures); 9-slice with `NinePatchRect` or a `StyleBoxTexture` using `meta.godot_patch_margins`.
 

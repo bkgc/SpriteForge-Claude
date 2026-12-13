@@ -4,7 +4,14 @@
     80,
     20
   ],
-  "scale": 3,
+  "scale": 1,
+  "ui": {
+    "reference_resolution": [
+      480,
+      270
+    ],
+    "grid": 4
+  },
   "palette": {
     "$base": "sweetie16"
   },

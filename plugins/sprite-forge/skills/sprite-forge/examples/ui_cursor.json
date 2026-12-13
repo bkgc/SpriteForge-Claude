@@ -1,0 +1,97 @@
+{
+  "name": "cursor",
+  "size": [
+    12,
+    12
+  ],
+  "scale": 1,
+  "ui": {
+    "reference_resolution": [
+      480,
+      270
+    ],
+    "grid": 4
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "parts": [
+    {
+      "id": "arrow",
+      "shapes": [
+        {
+          "type": "polygon",
+          "points": [
+            [
+              2,
+              2
+            ],
+            [
+              8,
+              5
+            ],
+            [
+              8,
+              6
+            ],
+            [
+              2,
+              9
+            ]
+          ],
+          "fill": "4",
+          "shade": {
+            "dark": "3"
+          }
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ]
+          ],
+          "fill": "c"
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "fps": 6,
+      "tracks": {
+        "arrow": {
+          "x": [
+            0,
+            1,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    "select": {
+      "frames": 3,
+      "fps": 20,
+      "loop": false,
+      "tracks": {
+        "arrow": {
+          "x": [
+            0,
+            1,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

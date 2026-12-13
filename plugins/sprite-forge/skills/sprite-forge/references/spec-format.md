@@ -8,6 +8,8 @@
   "palette": {"$base": "sweetie16", "x": "#ff00ff"},  // or just "pico8"
   "outline": {"color": "0", "diagonal": false, "mode": "solid"},  // optional auto 1px outline; mode "selout" = coloured outline
   "margin": [8, 8, 8, 0],         // optional safety margin [left, top, right, bottom] (or one int) around the canvas
+  "drop_shadow": {"color": "0", "offset": [0, 1]},     // optional solid shadow under the whole sprite (UI contrast)
+  "ui": {"reference_resolution": [480, 270], "grid": 4, "role": "fill"},  // marks a UI spec (lint + Unity Image clips)
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
   "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
   "unity": {"ppu": 16, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer (ppu in design px)
@@ -100,6 +102,8 @@ Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on 
 
 A property can also be `{"keys": [...], "ease": "...", "delay": 1}` or `{"values": [one per frame], "delay": 1}` to delay only that property.
 
+Sheen: an animation with `"sheen": {"color": "c", "width": 2, "opacity": 1.0, "direction": "/"}` sweeps a diagonal light band (`/` or `\\`) across the art from the first to the last frame. Only opaque pixels that are not the outline colour are lit, so the silhouette never changes. Give the last frame a long hold (`"durations": {"7": 1500}`) so the shine repeats every few seconds.
+
 Animation timing: `fps` sets the default frame length. `"durations"` overrides it with one value per frame in ms (`[80, 100, 160, 60]`), one value for every frame, or holds (`{"2": 160, "5": 200}`). Durations go into the sheet JSON (`frames[].duration`), the GIFs and the Unity clips. Keyframe `t` is still measured in frames, not time.
 
 Keyframe form: `[[t, value], ...]` or `{"keys": [...], "ease": "linear|smooth|in|out|step"}`. When looping, frame `i` samples at `t = i/frames` and the last key interpolates back to the first, so `[[0, a], [0.5, b]]` makes a smooth a→b→a cycle. Non-looping animations sample at `t = i/(frames-1)`.
@@ -131,6 +135,14 @@ Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inn
 ```
 
 `path` is relative to the spec file. The picture is cropped, resized (`box` for photos/AI images, `nearest` for pixel art), alpha-thresholded and snapped to the nearest palette colour (or only to `keys`; `quantize: false` keeps its colours). Shapes and pixels of the same part are drawn on top.
+
+## UI block
+
+`"ui"` marks a spec as UI: lint runs the UI checks (scale 1, grid, states, contrast, colour hierarchy, icon sizes, pixel fonts, transition length, cursor animation), `meta.ui` goes into the sheet JSON, and the Unity importer makes its clips drive `UnityEngine.UI.Image` instead of `SpriteRenderer`. `reference_resolution` documents the native UI resolution, `grid` is the alignment step (default 4), and `"role": "fill"` marks inner pieces (bar fills) whose size comes from their frame. A `.ttf` in a `text` shape should give `font_native` (its design pixel size) with `font_size` a multiple of it.
+
+## Drop shadow
+
+`"drop_shadow": {"color": "0", "offset": [0, 1]}` paints the whole silhouette (outline included) in `color`, shifted by `offset`, behind the art. It is drawn inside the canvas, so leave the rows or columns it needs free.
 
 ## Margin
 

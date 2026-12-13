@@ -7,8 +7,11 @@
   "slime.json": "256x64:4a3502e642a29f02f0faa04c2d26a070",
   "tileset_grass.json": "256x192:8a76a4ca4501fa2737aba3f82f63d467",
   "topdown_hero.json": "216x270:8017f37f14173f4383f93783ff7f65ec",
-  "ui_banner.json": "1440x120:a580e003c2bba4397abbe53c64746be6",
-  "ui_button.json": "128x256:00e30ac3f4cb2e1f978c3b8cc9999004",
-  "ui_icons.json": "32x192:7b8409b3f3402da74caa090e8b08c6bd",
-  "ui_panel.json": "128x128:a7bc1d00f0e453db71d79edf21e58c36"
+  "ui_banner.json": "480x40:c008c58644a8d1746644fcaa1b5decdb",
+  "ui_bar.json": "480x24:65c9a10d96f4d95056828e0e0f836dff",
+  "ui_bar_fill.json": "42x20:58a10397202f0e68621d0087bbaf1e35",
+  "ui_button.json": "256x80:04dd32c541b1d5ee4f025838557edec4",
+  "ui_cursor.json": "48x24:634099e67c77fb910dd2d4491bc22ed9",
+  "ui_icons.json": "16x96:375caec822c3113ebb7d33ed0cc3e1fb",
+  "ui_panel.json": "32x32:52e771253610b790b7988939c0c946d2"
 }

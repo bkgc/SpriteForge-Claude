@@ -16,6 +16,11 @@
 - `lint` (also returned by `render`): flags pure black/white, more than 16 colours, art cut at the edges, volume changes, floating feet, a pivot away from the feet, uniform timing on attacks/jumps, stray pixels, outline doubles, dithering on small sprites, a missing PPU.
 - Per-frame `durations` (holds) in the sheet JSON, GIFs and Unity clips; `delay` on tracks for follow-through; `smear` shape; sel-out outlines; safety `margin`; `unity.ppu` in design pixels.
 - Examples updated to pass lint: the hero has a scarf with follow-through, attack holds and a smear frame; the slime has a timed jump and a sel-out outline.
+- **UI rules** built into the skill: no mixels (UI at scale 1, integer canvas scaling), base resolutions (320x180 / 480x270 / 640x360 and portrait), 4/8 px grid, 9-slice, contrast via outline or drop shadow, pixel fonts at native size, icon grids, colour hierarchy, button states, bars with damage trail, 4-8 frame transitions, sheen and bob micro-animations, living cursors, Unity Canvas/9-slice/Sprite Atlas setup.
+- UI lint checks (for specs with a `ui` block) plus a kit check for UI specs rendered with different scales.
+- `drop_shadow`, `sheen` animations, `ui` block (`reference_resolution`, `grid`, `role`); clips of UI specs drive `UnityEngine.UI.Image`.
+- Unity: *Setup Pixel-Perfect Canvas* presets, *Create Sprite Atlas From Selected Folder*, and runtime components `SpriteForgeBar` (damage trail), `SpriteForgeUITransition` (pixel-stepped open/close) and `SpriteForgeBob` (1px bob/blink), installed by `install-unity`.
+- UI examples now render at scale 1; new `ui_bar`, `ui_bar_fill` and `ui_cursor` examples, a button sheen and a panel drop shadow.
 
 ## 0.2.0
 - Game UI: `bevel`, `gradient` and `text` (built-in 5x7 pixel font or a .ttf pixel font) shapes.

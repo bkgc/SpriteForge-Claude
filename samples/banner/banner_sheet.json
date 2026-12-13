@@ -5,8 +5,8 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 240,
-        "h": 60
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     },
@@ -14,59 +14,59 @@
       "filename": "banner_pulse_0",
       "frame": {
         "x": 0,
-        "y": 60,
-        "w": 240,
-        "h": 60
+        "y": 20,
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     },
     {
       "filename": "banner_pulse_1",
       "frame": {
-        "x": 240,
-        "y": 60,
-        "w": 240,
-        "h": 60
+        "x": 80,
+        "y": 20,
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     },
     {
       "filename": "banner_pulse_2",
       "frame": {
-        "x": 480,
-        "y": 60,
-        "w": 240,
-        "h": 60
+        "x": 160,
+        "y": 20,
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     },
     {
       "filename": "banner_pulse_3",
       "frame": {
-        "x": 720,
-        "y": 60,
-        "w": 240,
-        "h": 60
+        "x": 240,
+        "y": 20,
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     },
     {
       "filename": "banner_pulse_4",
       "frame": {
-        "x": 960,
-        "y": 60,
-        "w": 240,
-        "h": 60
+        "x": 320,
+        "y": 20,
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     },
     {
       "filename": "banner_pulse_5",
       "frame": {
-        "x": 1200,
-        "y": 60,
-        "w": 240,
-        "h": 60
+        "x": 400,
+        "y": 20,
+        "w": 80,
+        "h": 20
       },
       "duration": 125
     }
@@ -76,12 +76,12 @@
     "version": "0.3.0",
     "image": "banner_sheet.png",
     "size": {
-      "w": 1440,
-      "h": 120
+      "w": 480,
+      "h": 40
     },
     "cell": {
-      "w": 240,
-      "h": 60
+      "w": 80,
+      "h": 20
     },
     "frameTags": [
       {
@@ -102,6 +102,13 @@
         "loop": true,
         "row": 1
       }
-    ]
+    ],
+    "ui": {
+      "reference_resolution": [
+        480,
+        270
+      ],
+      "grid": 4
+    }
   }
 }

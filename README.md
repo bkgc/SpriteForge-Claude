@@ -19,7 +19,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Ready-made rigs**: a humanoid template with idle, walk, run, attack, hurt and death, and a 4-direction top-down character.
 - **Variants for games**: palette-swap recolours (enemy tiers, teams), white hit-flash, silhouettes and selection outlines, frame-aligned with the base sheet.
 - **Shading tools**: hue-shifted colour ramps, automatic rim lighting and ordered dithering.
-- **Game UI**: buttons with normal / hover / pressed / disabled states, 9-slice panels, icon sets, banners, bevels, dithered gradients and a built-in pixel font with lowercase and Spanish accents (`¿ ¡ á é ñ …`).
+- **Game UI done right**: buttons with normal / hover / pressed / disabled states, 9-slice panels and bars with a damage trail, icon sets, animated cursors, sheen and bob micro-animations, drop shadows, bevels, dithered gradients and a built-in pixel font with lowercase and Spanish accents (`¿ ¡ á é ñ …`). UI is drawn at 1x on a 4px grid for a native resolution such as 480×270 (no mixels), and lint checks states, contrast, colour hierarchy, icon sizes, fonts and transition timing.
 - **Autotile tilesets**: 47-tile blob sets from a small RPG Maker A2-style drawing, with a lookup table and a demo-map preview.
 - **Image import**: turn a reference picture (yours or AI-generated) into palette pixel art and animate it.
 - **Unity importer**: drop the output into `Assets/` and get sliced sprites, 9-slice borders, pivots, AnimationClips and an Animator Controller automatically.
@@ -86,6 +86,7 @@ or copy [`SpriteForgeImporter.cs`](plugins/sprite-forge/skills/sprite-forge/unit
 - Each animation becomes an AnimationClip (fps, loop) in `<name>_Animations/`, plus an Animator Controller with one state per clip.
 - UI state PNGs get their 9-slice border and Full Rect mesh: set the `Image` to *Sliced* and use *Sprite Swap* on the Button.
 - Tilesets are sliced into 47 named tiles (`<name>_tile_<index>_m<mask>`).
+- UI: *Tools → SpriteForge → UI → Setup Pixel-Perfect Canvas* (480×270 and other presets) configures the Canvas Scaler + Pixel Perfect, and *Create Sprite Atlas From Selected Folder* packs your UI with Point filtering and no compression. Runtime components: `SpriteForgeBar` (health bar with damage trail), `SpriteForgeUITransition` (snappy pixel-stepped open/close) and `SpriteForgeBob` (1px bob/blink for cursors and notifications).
 - *Tools → SpriteForge → Reimport SpriteForge Assets* re-runs the import.
 
 Godot 4: import with Filter *Nearest*; use `AnimatedSprite2D`, `TextureButton` and `NinePatchRect` (`meta.godot_patch_margins`).
@@ -128,7 +129,8 @@ plugins/sprite-forge/
     scripts/spriteforge.py               the renderer
     references/spec-format.md            spec reference
     examples/                            example specs (also usable as templates)
-    unity/SpriteForgeImporter.cs         Unity importer
+    unity/SpriteForgeImporter.cs         Unity importer + UI editor tools
+    unity/Runtime/                       Unity UI components (bar trail, transitions, bob)
 samples/                                 rendered examples (used in this README)
 tests/                                   unit tests + golden image hashes
 ```
