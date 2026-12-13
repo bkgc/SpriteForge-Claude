@@ -27,6 +27,8 @@
 // seamless layer textures import with Wrap Mode U = Repeat for the SpriteForge/ScrollUV shader.
 //        Tools > SpriteForge > Create Sorting Layers (Background, GroundFX, Characters, VFX, Foreground)
 //        Tools > SpriteForge > Backgrounds > Setup Pixel Perfect Camera / Create Ambient Particles
+// Character specs with "layers" also export <name>_<layer>_sheet.png (equipment, shadow) with the same frames;
+//        Tools > SpriteForge > Characters > Add Layer Sheet To Selected Character... syncs them to the body.
 
 #if UNITY_EDITOR
 using System;
@@ -53,7 +55,7 @@ namespace SpriteForge.EditorTools
         public string app; public string image; public SFSize size; public SFSize cell; public SFSize tile;
         public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public SFUi ui; public SFVfx vfx;
         public SFBackground background;
-        public string variant_of;
+        public string variant_of; public string layer_of; public string layer;
     }
     [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFMeta meta; }
@@ -304,7 +306,8 @@ namespace SpriteForge.EditorTools
                 clips.Add(clip);
             }
 
-            if (clips.Count > 0 && string.IsNullOrEmpty(info.doc.meta.variant_of))
+            // recolour variants and equipment layers follow the base sheet's Animator: no controller of their own
+            if (clips.Count > 0 && string.IsNullOrEmpty(info.doc.meta.variant_of) && string.IsNullOrEmpty(info.doc.meta.layer_of))
             {
                 string ctrlPath = $"{animDir}/{info.prefix}.controller";
                 AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath);
@@ -455,6 +458,51 @@ namespace SpriteForge.EditorTools
 
     internal static class SpriteForgeMenu
     {
+        // ---------- Characters
+        [MenuItem("Tools/SpriteForge/Characters/Add Layer Sheet To Selected Character...")]
+        static void AddLayer()
+        {
+            GameObject bodyGo = Selection.activeGameObject;
+            SpriteRenderer body = bodyGo != null ? bodyGo.GetComponent<SpriteRenderer>() : null;
+            if (body == null)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "Select the character's GameObject (with its SpriteRenderer) in the scene first.", "OK");
+                return;
+            }
+            string abs = EditorUtility.OpenFilePanel("SpriteForge layer sheet (<name>_<layer>_sheet.png)", Application.dataPath, "png");
+            if (string.IsNullOrEmpty(abs)) return;
+            string path = "Assets" + abs.Replace('\\', '/').Substring(Application.dataPath.Length);
+            SFInfo info = SpriteForgePostprocessor.Identify(path);
+            if (info == null || string.IsNullOrEmpty(info.doc.meta.layer_of))
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "That is not a SpriteForge layer sheet (render a spec with \"layers\").", "OK");
+                return;
+            }
+            Sprite[] sprites = AssetDatabase.LoadAllAssetRepresentationsAtPath(path).OfType<Sprite>().ToArray();
+            var go = new GameObject(info.doc.meta.layer);
+            Undo.RegisterCreatedObjectUndo(go, "SpriteForge layer");
+            go.transform.SetParent(bodyGo.transform, false);
+            go.AddComponent<SpriteRenderer>();
+            Type t = Type.GetType("SpriteForge.SpriteForgeEquipment, Assembly-CSharp");
+            if (t == null)
+            {
+                Debug.LogWarning("SpriteForge: SpriteForgeEquipment not found; run install-unity again to copy Runtime/.");
+                return;
+            }
+            var so = new SerializedObject(go.AddComponent(t));
+            so.FindProperty("body").objectReferenceValue = body;
+            so.FindProperty("bodyPrefix").stringValue = info.doc.meta.layer_of;
+            so.FindProperty("layerPrefix").stringValue = info.prefix;
+            so.FindProperty("orderOffset").intValue = info.doc.meta.layer == "shadow" ? -1 : 1;
+            SerializedProperty arr = so.FindProperty("sprites");
+            arr.arraySize = sprites.Length;
+            for (int i = 0; i < sprites.Length; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = sprites[i];
+            so.ApplyModifiedProperties();
+            Selection.activeGameObject = go;
+            Debug.Log($"SpriteForge: '{info.doc.meta.layer}' now follows {bodyGo.name}'s frames. Swap gear at runtime with " +
+                      "SpriteForgeEquipment.SetSprites(otherSheetSprites).");
+        }
+
         // ---------- Backgrounds
         const string PpcMenu = "Tools/SpriteForge/Backgrounds/Setup Pixel Perfect Camera/";
         [MenuItem(PpcMenu + "256x144")] static void P256() => SetupPixelPerfectCamera(256, 144);

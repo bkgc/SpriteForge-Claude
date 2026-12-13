@@ -11,6 +11,10 @@
     0
   ],
   "scale": 3,
+  "character": {
+    "genre": "topdown",
+    "role": "player"
+  },
   "palette": {
     "$base": "sweetie16",
     "s": "#f2c39a"

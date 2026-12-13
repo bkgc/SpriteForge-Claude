@@ -1197,6 +1197,21 @@ def validate(spec):
         if not isinstance(ds, dict) or not (isinstance(ds.get("offset", [0, 1]), list) and len(ds.get("offset", [0, 1])) == 2):
             raise SpecError("'drop_shadow' must be {\"color\": c, \"offset\": [dx, dy]}")
         color(pal, ds.get("color", "0"))
+    ch = spec.get("character")
+    if ch is not None:
+        if not isinstance(ch, dict) or ch.get("genre", "platformer") not in GENRES:
+            raise SpecError("'character.genre' must be one of " + ", ".join(GENRES))
+        if ch.get("role", "player") not in ("player", "enemy", "npc"):
+            raise SpecError("'character.role' must be player, enemy or npc")
+    lay = spec.get("layers")
+    if lay is not None:
+        ids = {pp["id"] for pp in parts}
+        if not isinstance(lay, dict) or not all(isinstance(v, list) and v for v in lay.values()):
+            raise SpecError("'layers' must map a layer name to a list of part ids, e.g. {\"sword\": [\"sword\", \"smear\"]}")
+        for ln, pids in lay.items():
+            for pid in pids:
+                if pid not in ids:
+                    raise SpecError(f"layers.{ln}: unknown part '{pid}'")
     bg = spec.get("background")
     if bg is not None:
         if not isinstance(bg, dict) or not isinstance(bg.get("depth", 0.5), (int, float)) \
@@ -1363,10 +1378,11 @@ def render_frame(spec, pal, anim, i, cache):
 
     frame = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
     outlined = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+    hide, only = spec.get("_hide") or (), spec.get("_only")
     for p in parts:
         pid = p["id"]
         resolve(pid)
-        if not vis[pid] or alpha[pid] <= 0:
+        if not vis[pid] or alpha[pid] <= 0 or pid in hide or (only is not None and pid not in only):
             continue
         ptr_fx = tracks.get(pid, {})
         fx_i = shift_frame(i, n, ptr_fx.get("delay"), loop)
@@ -1410,7 +1426,11 @@ def render_frame(spec, pal, anim, i, cache):
                 continue
         layer = apply_matrix(cache[key], m, rot_src)
         if p.get("ramp"):
-            layer = cool_layer(layer, [color(pal, c) for c in p["ramp"]], fxv("cool"))
+            rc = [color(pal, c) for c in p["ramp"]]
+            layer = cool_layer(layer, rc, fxv("cool"))
+            sh = fxv("shade")  # sub-pixel: +1 = one ramp step darker, -1 = one step lighter
+            if sh and len(rc) > 1:
+                layer = cool_layer(layer, rc if sh > 0 else rc[::-1], abs(sh) / (len(rc) - 1))
         if fxv("erode") > 0:
             layer = erode_layer(layer, fxv("erode"), p.get("erode_seed", 1), p.get("erode_grain", 2))
         if fxv("fade") > 0:
@@ -1715,6 +1735,130 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
 
 # ============================================================================= quality lint
 
+GENRES = ("platformer", "topdown", "isometric", "brawler", "mobile")
+# animation name keywords each genre needs (any keyword of a group satisfies it)
+GENRE_NEEDS = {
+    "platformer": [("idle",), ("run", "walk"), ("jump", "rise", "fall"), ("attack", "slash", "punch", "shoot"),
+                   ("hurt", "hit", "damage"), ("death", "die", "dead")],
+    "topdown": [("idle",), ("walk", "run")],
+    "isometric": [("idle",), ("walk", "move", "run")],
+    "brawler": [("guard", "idle"), ("walk",), ("grab", "throw"), ("knockdown", "fall", "down"),
+                ("getup", "get_up", "rise", "stand")],
+    "mobile": [("idle", "run")],
+}
+EQUIP_WORDS = ("sword", "shield", "helmet", "weapon", "axe", "bow", "staff", "hat", "armor", "gun")
+FOLLOW_WORDS = ("scarf", "cape", "cloak", "hair", "tail", "ponytail", "ribbon", "braid")
+
+
+def _bbox_frames(frames):
+    return [f.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox() for f in frames]
+
+
+def lint_character(spec, pal, anims, frames, spec_txt, used_colours):
+    """Checks from the character guide that depend on the game genre and on who controls the character."""
+    warns = []
+    ch = spec["character"]
+    genre, role = ch.get("genre", "platformer"), ch.get("role", "player")
+    names = list(anims)
+    W, H = spec["size"]
+    big = max(W, H)
+
+    def has(*words):
+        return [an for an in names if any(w in an for w in words)]
+    needs = GENRE_NEEDS[genre] if role == "player" else \
+        [("idle", "guard"), ("walk", "run", "move", "jump", "hop", "fly"), ("hurt", "hit", "damage", "death", "die")]
+    for group in needs:
+        if group[0] == "hurt" and (spec.get("effects") or {}).get("flash"):
+            continue  # the flash sheet is the hit feedback
+        if not has(*group):
+            warns.append(f"{genre}: no '{group[0]}' animation (or {', '.join(group[1:]) or 'equivalent'}); "
+                         f"a {genre} {role} needs it")
+    if len(used_colours) > 12:
+        warns.append(f"character: {len(used_colours)} colours; 6-12 per character keeps it readable and easy to animate "
+                     "(hue-shift a few ramps instead of adding colours)")
+    # big head at small sizes
+    head = next((pp for pp in spec["parts"] if pp["id"] in ("head", "face")), None)
+    first = frames[names[0]][0]
+    bb = first.getchannel("A").getbbox()
+    if head and bb and big <= 40 and genre != "brawler":
+        only = dict(spec, _only={head["id"]} | {pp["id"] for pp in spec["parts"] if pp.get("parent") == head["id"]})
+        hb = render_frame(dict(only, scale=1), pal, anims[names[0]], 0, {}).getchannel("A").getbbox()
+        if hb and (hb[3] - hb[1]) / max(1, bb[3] - bb[1]) < 0.3:
+            warns.append(f"character: the head is {(hb[3] - hb[1]) / (bb[3] - bb[1]):.0%} of the height; at "
+                         f"{W}x{H} make it 1/3-1/2 (chibi) so the eyes and facing read instantly")
+    # who reacts when: player instant, enemy telegraphs
+    for an in has("attack", "slash", "punch", "kick", "shoot", "jump", "dash", "combo"):
+        a = anims[an]
+        if a["frames"] < 2 or "land" in an or "fall" in an:
+            continue
+        durs = anim_durations(a)
+        widths = [(b[2] - b[0]) if b else 0 for b in _bbox_frames(frames[an])]
+        strike = widths.index(max(widths)) if "jump" not in an and "dash" not in an else 1
+        t = sum(durs[:strike])
+        if role == "player" and t > 120:
+            warns.append(f"{an}: the player's action reaches its strike pose after {t} ms; respond on the first "
+                         "frame (0-1 short frames before the hit, <= 120 ms) and keep long anticipation for enemies")
+        if role == "enemy" and any(w in an for w in ("attack", "slash", "punch", "kick", "shoot")) and t < 200:
+            warns.append(f"{an}: an enemy attack telegraphs for only {t} ms; give it 200+ ms of readable "
+                         "anticipation (wind-up hold) so the player can react")
+        if genre in ("platformer", "brawler") and any(w in an for w in ("attack", "slash", "punch", "kick", "combo")):
+            if '"smear"' not in spec_txt and genre == "platformer":
+                warns.append(f"{an}: add a 1-frame smear (light trail) on the swing to sell the speed")
+            if genre == "brawler" and max(durs) < 2 * sorted(durs)[len(durs) // 2]:
+                warns.append(f"{an}: hold the impact frame (hitstop, 2-3x the other frames) so hits land with weight; "
+                             "SpriteForgeHitstop.Freeze() can also pause the animator on contact")
+    # follow-through on scarves, capes, hair, tails
+    followers = [pp["id"] for pp in spec["parts"] if any(w in pp["id"] for w in FOLLOW_WORDS)]
+    if followers and not any(isinstance((a.get("tracks") or {}).get(f), dict) and "delay" in json.dumps(a["tracks"][f])
+                             for a in anims.values() for f in followers):
+        warns.append(f"character: {', '.join(followers)} never lag behind the body; add \"delay\": 1 to their tracks "
+                     "for weight and air")
+    # sub-pixel idle
+    for an in has("idle", "guard", "breath"):
+        tops = [b[1] for b in _bbox_frames(frames[an]) if b]
+        trk = json.dumps(anims[an].get("tracks") or {})
+        if genre != "topdown" and tops and max(tops) - min(tops) >= 1 and '"shade"' not in trk \
+                and '"variant"' not in trk and genre != "brawler":
+            warns.append(f"{an}: the whole head bobs {max(tops) - min(tops)} px; for a soft breath, shift chest/eye pixels "
+                         "one ramp step with a 'shade' track (sub-pixel) and keep the head still or move it rarely")
+    # genre specifics
+    if genre == "topdown":
+        for grp, label in ((("down", "front", "south"), "down/front"), (("up", "back", "north"), "up/back"),
+                           (("side", "right", "left", "east", "west"), "side")):
+            if not has(*grp):
+                warns.append(f"topdown: no {label} view; draw at least down, up and side (flip the side for the other)")
+        for an in has("walk", "run"):
+            tops = [b[1] for b in _bbox_frames(frames[an]) if b]
+            if tops and max(tops) - min(tops) < 1:
+                warns.append(f"{an}: steps are tiny from above; bob the head 1-2 px and swing the shoulders so the walk reads")
+    if genre == "isometric":
+        if not has("front", "se", "sw", "down") or not has("back", "ne", "nw", "up"):
+            warns.append("isometric: draw two diagonal views (front and back) and flip them for the other two corners")
+        if not (spec.get("layers") or {}).get("shadow") and not any("shadow" in pp["id"] for pp in spec["parts"]):
+            warns.append("isometric: add a semi-transparent oval shadow under the feet (a 'shadow' layer) so the player "
+                         "sees which tile the character stands on")
+    if genre == "brawler":
+        if big < 64:
+            warns.append(f"brawler: {W}x{H} is small for a fighter; use 64x64-96x96 for faces, muscles and impact poses")
+        combo = has("attack", "punch", "kick", "combo", "jab", "hook")
+        if len(combo) < 3:
+            warns.append("brawler: give the character a 3-hit combo (attack1, attack2, attack3)")
+    if genre == "mobile":
+        for an, a in anims.items():
+            if a.get("loop", True) and a["frames"] > 4:
+                warns.append(f"{an}: mobile loops should be 2-4 elastic frames ({a['frames']} now)")
+        for an in has("jump", "land", "bounce", "hop"):
+            trk = json.dumps(anims[an].get("tracks") or {})
+            if '"sx"' not in trk and '"sy"' not in trk:
+                warns.append(f"{an}: squash ~2 px wide on contact and stretch tall on take-off (sx/sy tracks) so touch "
+                             "controls feel reactive")
+    if any(w in pp["id"] for pp in spec["parts"] for w in EQUIP_WORDS) and not spec.get("layers") \
+            and ch.get("equipment", True) and role == "player":
+        warns.append("character: if gear can change, put it in 'layers' (e.g. {\"sword\": [\"sword\", \"smear\"]}) "
+                     "to export the base body and each item as synced sheets; set character.equipment: false otherwise")
+    return warns
+
+
 FIXED_BASELINE = ("idle", "walk", "run", "stand", "talk", "breath", "blink")
 
 
@@ -1825,6 +1969,8 @@ def lint(spec, pal, anims, rendered):
         warns += lint_vfx(spec, pal, anims, frames_by_anim, spec_txt)
     if is_bg:
         warns += lint_background(spec, pal, anims, frames_by_anim, spec_txt)
+    if spec.get("character"):
+        warns += lint_character(spec, pal, anims, frames_by_anim, spec_txt, used)
     return warns
 
 
@@ -2173,8 +2319,25 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
             u["ppu"] = u["ppu"] * spec.get("scale", 1)
         meta_extra["unity"] = u
 
-    sheet_png, states = write_sheet(name, rendered, anims, out_dir, W, H, meta_extra)
-    variants = build_variants(spec, pal, rendered)
+    layer_files = []
+    sheet_rendered = rendered  # previews, GIFs and lint keep the full character
+    if spec.get("layers"):
+        # equipment / shadow layers: the base sheet without them, plus one sheet per layer with the same
+        # cells, frame names and timing, so the engine can swap gear while the body animation plays
+        all_layer_parts = {pid for v in spec["layers"].values() for pid in v}
+        base_spec = dict(spec, _hide=all_layer_parts)
+        sheet_rendered = {an: anim_frames(base_spec, pal, a, {}) for an, a in anims.items()}
+        for ln, pids in spec["layers"].items():
+            lspec = dict(spec, _only=set(pids), drop_shadow=None)
+            if ln == "shadow" or (spec.get("character") or {}).get("shadow_layer") == ln:
+                lspec["outline"] = None
+            lr = {an: anim_frames(lspec, pal, a, {}) for an, a in anims.items()}
+            p_, _ = write_sheet(f"{name}_{ln}", lr, anims, out_dir, W, H,
+                                dict(meta_extra, layer_of=name, layer=ln))
+            layer_files.append(p_)
+        meta_extra["layers"] = list(spec["layers"])
+    sheet_png, states = write_sheet(name, sheet_rendered, anims, out_dir, W, H, meta_extra)
+    variants = build_variants(spec, pal, sheet_rendered)
     variant_files = []
     for vname, vr in variants.items():
         p, st = write_sheet(f"{name}_{vname}", vr, anims, out_dir, W, H, dict(meta_extra, variant_of=name))
@@ -2202,6 +2365,8 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     res = {"out_dir": out_dir, "sheet": sheet_png, "preview": prev_png, "gifs": gifs, "states": states,
            "variants": variant_files, "cell": [W, H], "animations": {an: len(f) for an, f in rendered.items()},
            "lint": lint(spec, pal, anims, rendered)}
+    if layer_files:
+        res["layers"] = layer_files
     if border:
         res["nine_slice"] = meta_extra["nine_slice"]
     return res

@@ -5,6 +5,10 @@
     32
   ],
   "scale": 1,
+  "character": {
+    "genre": "platformer",
+    "role": "enemy"
+  },
   "palette": {
     "$base": "sweetie16"
   },
@@ -218,5 +222,8 @@
         160
       ]
     }
+  },
+  "effects": {
+    "flash": "c"
   }
 }

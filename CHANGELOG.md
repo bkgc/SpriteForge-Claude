@@ -28,6 +28,10 @@
 - **Background rules** built into the skill: low contrast/saturation behind the action, atmospheric perspective, 3-5 parallax layers, no outlines, seamless loops, calm detail density, tile variants, one light source, slow ambient loops (150-300 ms), ambient particles kept separate, pixel-perfect camera, pixel-snapped parallax, Repeat + UV scroll.
 - Background tools: seamless `ridge` (mountains, tree lines with `sway`, cloud banks) and `scatter` (twinkling stars) shapes, `background` block with `haze`, background lint and scene checks across layers, `tileset.variants`.
 - Unity: `<name>_BG.prefab` per background spec with `SpriteForgeParallax`, `SpriteForge/ScrollUV` shader, Repeat wrap for seamless layers, *Setup Pixel Perfect Camera*, *Create Ambient Particles* and ordered *Create Sorting Layers* (Background ... Foreground) menus.
+- **Character rules by genre** built into the skill: `character` block (platformer, topdown, isometric, brawler, mobile; player/enemy/npc) with lint for the animation set per genre, 6-12 colours, chibi head size, instant player response vs telegraphed enemy attacks, delayed follow-through, sub-pixel idle, top-down head bob, isometric views and shadow, brawler size/combo/hitstop, mobile 2-4 frame loops and squash & stretch.
+- `shade` track (sub-pixel breathing: shift pixels one ramp step) and `layers` (export equipment and shadow parts as synced sheets; the base sheet leaves them out).
+- Unity: `SpriteForgeEquipment` (layer sheet follows the body's frames, swap gear by swapping sprites), `SpriteForgeHitstop`, *Add Layer Sheet To Selected Character* menu; layer sheets get no controller of their own.
+- The hero example now has a 3-phase jump, an attack that strikes within 90 ms, sub-pixel breathing and its sword on a separate layer; new `iso_mage` isometric example with front/back views and a shadow layer.
 - New examples: a 6-layer forest parallax scene with a breeze loop, a waterfall loop and a firefly sprite; the grass tileset now has 3 variants.
 
 ## 0.2.0

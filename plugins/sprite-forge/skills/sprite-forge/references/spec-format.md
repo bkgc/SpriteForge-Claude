@@ -11,6 +11,8 @@
   "drop_shadow": {"color": "0", "offset": [0, 1]},     // optional solid shadow under the whole sprite (UI contrast)
   "ui": {"reference_resolution": [480, 270], "grid": 4, "role": "fill"},  // marks a UI spec (lint + Unity Image clips)
   "vfx": {"blend": "additive", "layer": "front", "energy": true, "impact": true, "hollow": true},  // marks a VFX spec
+  "character": {"genre": "platformer", "role": "player", "equipment": true},  // genre-specific character lint
+  "layers": {"sword": ["sword", "smear"], "shadow": ["shadow"]},  // export these parts as synced extra sheets
   "background": {"depth": 0.6, "scene": "forest", "haze": {"color": "e", "amount": 0.5}, "role": "layer", "seamless": true, "scroll": 0},  // parallax layer
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
   "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
@@ -106,7 +108,7 @@ Built-in text font: 5 px wide, capitals 7 px tall, 1px spacing. Upper and lower 
 }
 ```
 
-Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped), `cool` (0–1: shifts colours down the part's `ramp`), `erode` (0–1: dissolves the part from the inside out in clustered chunks), `fade` (0–1: dithered transparency with Bayer-pattern pixel removal), and `delay` (frames: the whole part repeats its motion that many frames later, which gives follow-through and overlap).
+Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped), `cool` (0–1: shifts colours down the part's `ramp`), `shade` (whole ramp steps, +1 darker / −1 lighter: sub-pixel breathing and glints), `erode` (0–1: dissolves the part from the inside out in clustered chunks), `fade` (0–1: dithered transparency with Bayer-pattern pixel removal), and `delay` (frames: the whole part repeats its motion that many frames later, which gives follow-through and overlap).
 
 A property can also be `{"keys": [...], "ease": "...", "delay": 1}` or `{"values": [one per frame], "delay": 1}` to delay only that property.
 
@@ -152,6 +154,18 @@ Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inn
 - `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.
 
 Particles (part field `particles`, drawn every frame in the cell, unaffected by the part's transform): `count`, `origin` [x, y], `spread` (random start offset), `angle` [min, max] degrees (0 = right, 90 = down, -90 = up), `speed` [min, max] px/frame, `drag` (0–1 slow-down per frame), `gravity` (px/frame², negative = rising embers), `life` [min, max] frames, `start` [min, max] spawn frame, `size` (list to pick from: 1, 2), `colors` (by age, hot → cool), `floor` (y where they die), `wrap` (cycle for looping animations), `seed`. A part may have `particles` plus shapes.
+
+## Character block and layers
+
+`"character": {"genre": "platformer" | "topdown" | "isometric" | "brawler" | "mobile", "role": "player" | "enemy" | "npc"}` turns on the character checks:
+- required animations per genre (enemies and NPCs only need idle, a move and hurt/death; an `effects.flash` sheet counts as hurt);
+- 6–12 colours, and a chibi head (part `head`) at ≤ 40 px;
+- player actions strike within 120 ms, enemy attacks telegraph for 200+ ms;
+- scarves, capes, hair and tails use `delay`;
+- an idle that bobs the whole head should use `shade` instead;
+- genre extras: top-down views and head bob, isometric front/back views and shadow layer, brawler size, 3-hit combo and hitstop, mobile 2–4 frame loops and squash & stretch.
+
+`"layers": {"<name>": [part ids]}` exports `<spec name>_<name>_sheet.png/.json` containing only those parts, with the same cells, frame names (`<spec name>_<name>_<anim>_<i>`) and durations. The base sheet and its recolour variants leave those parts out; the preview and the GIFs keep them. A layer named `shadow` gets no outline. The JSON carries `layer_of` and `layer`.
 
 ## Background block
 

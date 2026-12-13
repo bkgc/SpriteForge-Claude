@@ -256,6 +256,7 @@ class TestUI(unittest.TestCase):
             for f in ("Editor/SpriteForgeImporter.cs", "Runtime/SpriteForgeBar.cs", "Runtime/SpriteForgeVFX.cs",
                       "Shaders/SpriteForgeAdditive.shader",
                       "Shaders/SpriteForgeScrollUV.shader", "Runtime/SpriteForgeParallax.cs",
+                      "Runtime/SpriteForgeEquipment.cs", "Runtime/SpriteForgeHitstop.cs",
                       "Runtime/SpriteForgeUITransition.cs", "Runtime/SpriteForgeBob.cs"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "Assets", "SpriteForge", f)), f)
             self.assertIn("SpriteForgeBar.cs", out)
@@ -367,6 +368,52 @@ class TestBackground(unittest.TestCase):
             self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
             specs.append(s)
         self.assertEqual(sf.lint_scene([d for d in specs if d["background"].get("role") != "prop"]), [])
+
+
+class TestCharacter(unittest.TestCase):
+    def lint_of(self, s):
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        return " ".join(sf.lint(s, pal, anims, rendered))
+
+    def test_genre_needs_and_reaction_time(self):
+        body = [{"id": "torso", "pivot": [8, 15], "shapes": [{"type": "rect", "box": [6, 4, 10, 15], "fill": "9"}]},
+                {"id": "arm", "parent": "torso", "pivot": [8, 8], "shapes": [{"type": "rect", "box": [8, 8, 9, 13], "fill": "9"}]}]
+        atk = {"frames": 4, "loop": False, "durations": [200, 100, 60, 100],
+               "tracks": {"arm": {"rot": [0, 0, -90, -90]}}}
+        s = spec(size=[16, 16], character={"genre": "platformer", "role": "player"}, parts=body,
+                 animations={"idle": {"frames": 1, "tracks": {}}, "attack": atk})
+        text = self.lint_of(s)
+        for needle in ("no 'run'", "no 'jump'", "strike pose after 300 ms", "smear"):
+            self.assertIn(needle, text)
+        s["character"]["role"] = "enemy"
+        s["animations"]["attack"]["durations"] = [40, 40, 60, 100]
+        self.assertIn("telegraphs for only 80 ms", self.lint_of(s))
+
+    def test_shade_track_shifts_one_step(self):
+        s = spec(size=[8, 8], parts=[{"id": "c", "ramp": ["9", "8"], "shapes": [{"type": "rect", "box": [2, 2, 5, 5], "fill": "9"}]}],
+                 animations={"idle": {"frames": 2, "tracks": {"c": {"shade": [0, 1]}}}})
+        pal, anims = sf.validate(s)
+        f0, f1 = sf.anim_frames(s, pal, anims["idle"], {})
+        self.assertEqual(f0.getpixel((3, 3)), pal["9"])
+        self.assertEqual(f1.getpixel((3, 3)), pal["8"])
+
+    def test_layers_export_synced_sheets(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = sf.render(os.path.join(SKILL, "examples", "humanoid.json"), td)
+            self.assertEqual([os.path.basename(p) for p in r["layers"]], ["hero_sword_sheet.png"])
+            base = json.load(open(os.path.join(td, "hero_sheet.json")))
+            lay = json.load(open(os.path.join(td, "hero_sword_sheet.json")))
+            self.assertEqual(len(base["frames"]), len(lay["frames"]))
+            self.assertEqual(lay["meta"]["layer_of"], "hero")
+            self.assertTrue(lay["frames"][0]["filename"].startswith("hero_sword_idle_0"))
+            # the sword is in its own sheet, not in the body sheet
+            self.assertIsNotNone(Image.open(os.path.join(td, "hero_sword_sheet.png")).getchannel("A").getbbox())
+
+    def test_character_examples_are_lint_clean(self):
+        for name in ("humanoid", "topdown_hero", "slime", "iso_mage"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            self.assertEqual(self.lint_of(s), "", name)
 
 
 class TestGolden(unittest.TestCase):

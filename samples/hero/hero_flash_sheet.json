@@ -8,7 +8,7 @@
         "w": 48,
         "h": 40
       },
-      "duration": 167
+      "duration": 220
     },
     {
       "filename": "hero_flash_idle_1",
@@ -18,7 +18,7 @@
         "w": 48,
         "h": 40
       },
-      "duration": 167
+      "duration": 180
     },
     {
       "filename": "hero_flash_idle_2",
@@ -28,7 +28,7 @@
         "w": 48,
         "h": 40
       },
-      "duration": 167
+      "duration": 260
     },
     {
       "filename": "hero_flash_idle_3",
@@ -38,7 +38,7 @@
         "w": 48,
         "h": 40
       },
-      "duration": 167
+      "duration": 180
     },
     {
       "filename": "hero_flash_walk_0",
@@ -261,7 +261,7 @@
       "duration": 83
     },
     {
-      "filename": "hero_flash_attack_0",
+      "filename": "hero_flash_jump_0",
       "frame": {
         "x": 0,
         "y": 160,
@@ -271,20 +271,70 @@
       "duration": 80
     },
     {
-      "filename": "hero_flash_attack_1",
+      "filename": "hero_flash_jump_1",
       "frame": {
         "x": 48,
         "y": 160,
         "w": 48,
         "h": 40
       },
-      "duration": 100
+      "duration": 80
+    },
+    {
+      "filename": "hero_flash_jump_2",
+      "frame": {
+        "x": 96,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 140
+    },
+    {
+      "filename": "hero_flash_jump_3",
+      "frame": {
+        "x": 144,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero_flash_jump_4",
+      "frame": {
+        "x": 192,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero_flash_attack_0",
+      "frame": {
+        "x": 0,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 40
+    },
+    {
+      "filename": "hero_flash_attack_1",
+      "frame": {
+        "x": 48,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 50
     },
     {
       "filename": "hero_flash_attack_2",
       "frame": {
         "x": 96,
-        "y": 160,
+        "y": 200,
         "w": 48,
         "h": 40
       },
@@ -294,37 +344,27 @@
       "filename": "hero_flash_attack_3",
       "frame": {
         "x": 144,
-        "y": 160,
+        "y": 200,
         "w": 48,
         "h": 40
       },
-      "duration": 60
+      "duration": 100
     },
     {
       "filename": "hero_flash_attack_4",
       "frame": {
         "x": 192,
-        "y": 160,
+        "y": 200,
         "w": 48,
         "h": 40
       },
-      "duration": 140
-    },
-    {
-      "filename": "hero_flash_attack_5",
-      "frame": {
-        "x": 240,
-        "y": 160,
-        "w": 48,
-        "h": 40
-      },
-      "duration": 120
+      "duration": 100
     },
     {
       "filename": "hero_flash_hurt_0",
       "frame": {
         "x": 0,
-        "y": 200,
+        "y": 240,
         "w": 48,
         "h": 40
       },
@@ -334,7 +374,7 @@
       "filename": "hero_flash_hurt_1",
       "frame": {
         "x": 48,
-        "y": 200,
+        "y": 240,
         "w": 48,
         "h": 40
       },
@@ -344,7 +384,7 @@
       "filename": "hero_flash_hurt_2",
       "frame": {
         "x": 96,
-        "y": 200,
+        "y": 240,
         "w": 48,
         "h": 40
       },
@@ -354,7 +394,7 @@
       "filename": "hero_flash_death_0",
       "frame": {
         "x": 0,
-        "y": 240,
+        "y": 280,
         "w": 48,
         "h": 40
       },
@@ -364,7 +404,7 @@
       "filename": "hero_flash_death_1",
       "frame": {
         "x": 48,
-        "y": 240,
+        "y": 280,
         "w": 48,
         "h": 40
       },
@@ -374,7 +414,7 @@
       "filename": "hero_flash_death_2",
       "frame": {
         "x": 96,
-        "y": 240,
+        "y": 280,
         "w": 48,
         "h": 40
       },
@@ -384,7 +424,7 @@
       "filename": "hero_flash_death_3",
       "frame": {
         "x": 144,
-        "y": 240,
+        "y": 280,
         "w": 48,
         "h": 40
       },
@@ -394,7 +434,7 @@
       "filename": "hero_flash_death_4",
       "frame": {
         "x": 192,
-        "y": 240,
+        "y": 280,
         "w": 48,
         "h": 40
       },
@@ -404,7 +444,7 @@
       "filename": "hero_flash_death_5",
       "frame": {
         "x": 240,
-        "y": 240,
+        "y": 280,
         "w": 48,
         "h": 40
       },
@@ -417,7 +457,7 @@
     "image": "hero_flash_sheet.png",
     "size": {
       "w": 384,
-      "h": 280
+      "h": 320
     },
     "cell": {
       "w": 48,
@@ -461,31 +501,40 @@
         "row": 3
       },
       {
-        "name": "attack",
+        "name": "jump",
         "from": 26,
-        "to": 31,
+        "to": 30,
         "direction": "forward",
-        "fps": 14,
+        "fps": 8,
         "loop": false,
         "row": 4
       },
       {
-        "name": "hurt",
-        "from": 32,
-        "to": 34,
+        "name": "attack",
+        "from": 31,
+        "to": 35,
         "direction": "forward",
-        "fps": 10,
+        "fps": 14,
         "loop": false,
         "row": 5
       },
       {
-        "name": "death",
-        "from": 35,
-        "to": 40,
+        "name": "hurt",
+        "from": 36,
+        "to": 38,
         "direction": "forward",
         "fps": 10,
         "loop": false,
         "row": 6
+      },
+      {
+        "name": "death",
+        "from": 39,
+        "to": 44,
+        "direction": "forward",
+        "fps": 10,
+        "loop": false,
+        "row": 7
       }
     ],
     "unity": {
@@ -495,6 +544,9 @@
         0.06
       ]
     },
+    "layers": [
+      "sword"
+    ],
     "variant_of": "hero"
   }
 }

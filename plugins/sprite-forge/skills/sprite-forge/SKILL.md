@@ -69,17 +69,29 @@ These are not optional style tips: check each one while writing the spec and aga
 
 ### 3. Animation principles
 
-- **Anticipation**: 1–2 frames of the opposite motion before the action (crouch before a jump, wind-up before a hit).
+- **Anticipation depends on who presses the button.** Player actions (jump, attack, dash, shoot) react on the **first frame**: at most one short frame (≤ 120 ms in total) before the strike pose, never a long wind-up. The game must feel instant. Enemies and bosses get the long, readable anticipation (a wind-up held 200+ ms) so the player can dodge. Lint checks both, using `character.role`.
 - **Timing & spacing**: frames don't all last the same. Use `"durations"`: either one value per frame in ms (`[80, 100, 160, 60, 140, 120]`), or holds on top of `fps` (`{"2": 160}`). Hold key poses (anticipation, impact, apex, landing) for 120–200 ms and keep fast in-betweens at 50–80 ms. Lint reminds you on attack, jump, hit and cast animations with uniform timing.
 - **Squash & stretch** with `sx`/`sy` around a pivot at the feet: squash on landing, stretch in the air. **Keep the volume**: when `sx` grows, `sy` shrinks (about `sx * sy ≈ 1`). Lint warns when an animation's pixel count changes by more than 30%.
 - **Smear frames**: for very fast swings, replace the weapon for one frame (`"visible"` tracks on the weapon and the smear part) with a `smear` shape, a tapered crescent from the start to the end of the arc (see `attack` in `humanoid.json`).
-- **Sub-pixel animation**: to move something by less than a pixel (breathing chest, eye drift, a glint), swap the colour/brightness of edge pixels with a `variant` track or a 1-frame colour change instead of moving it a whole pixel. Keep `x`/`y` offsets as integers.
+- **Sub-pixel animation**: to move something by less than a pixel (breathing chest, eye drift, a glint), don't move the whole face up and down. Shift a few pixels one ramp step with the `shade` track (`"ramp": ["9", "8"]` on a small chest/eye part plus `"shade": [0, 0, 1, 1]`; +1 = darker, −1 = lighter) or swap a `variant`. Lint suggests this when an idle bobs the whole head.
 - **Follow-through & overlapping action**: hair, capes, scarves and tails start moving 1 frame after the body and stop 1 frame later. Use `"delay": 1` on a part's track (whole part) or on one property (`"rot": {"keys": [...], "delay": 1}`); see `scarf` in `humanoid.json`. Add `overshoot` with an extra key past the rest value.
 - **Arcs**: limbs and weapons travel on arcs. Animate with `rot` around joints (rendered with **RotSprite**, so large angles stay clean) rather than sliding with `x`/`y`.
 - Typical lengths: idle 4–6 frames @ 6–8 fps; walk/run 6–8 @ 10–12; jump 6–8; attack 4–6 (with holds); pickup/spin 6–8.
 - Looping animations wrap automatically when `loop` is true (the default), so don't repeat the first pose at the end. Reuse animations with `"from"` plus `flip_x` (walk_left), `reverse` (get up) or `pingpong` (breathing, hovering).
 - **Top-down 4/8 directions**: one `variants` entry per facing and one animation per direction; derive left with `flip_x` (`topdown_hero.json`).
 - **Enemy/team variants and hit feedback**: `"recolors": {"red": {"9": "2", "8": "1"}}` and `"effects": {"flash": "c", "silhouette": "0", "outline_only": "4"}` export extra sheets that line up frame by frame with the base sheet.
+
+### 3b. Character type by genre (`"character": {"genre": ..., "role": "player" | "enemy" | "npc"}`)
+
+Every character spec declares its genre. Lint then checks the animation set and the genre's key trick. Design the base first: chibi proportions at 16–32 px (head 1/3–1/2 of the height; lint measures a part named `head`), limbs and weapons apart from the torso, one consistent 1 px outline (dark, or sel-out for a softer look), **6–12 colours** with hue-shifted ramps, and no detail that is hard to keep consistent over 40 frames (buckles, belts, checks, patterns).
+
+- **Platformer / 2D action (side view)**: draw in profile or 3/4 **facing right**; left is `flipX` in Unity (or `flip_x`). Animations: idle 4–6, run 6–8, jump in phases (rise, apex, fall; 1–2 frames each), quick attack 3–5, hurt, death. Lean the torso forward when running, and add a 1-frame `smear` on sword swings and punches.
+- **Top-down RPG / adventure / roguelike** (45° from above, top of the head and front both visible): at least **down, up and side** (side flipped for the other). Steps are short from above, so bob the head 1–2 px and swing the shoulders (lint checks the bob).
+- **Isometric / tactics** (45° diagonal): two base views, **front diagonal and back diagonal**, flipped for the other two corners. Always add a semi-transparent oval **shadow** under the feet as its own layer (`"layers": {"shadow": ["shadow"]}`) so the tile the character stands on is clear (`iso_mage.json`).
+- **Beat 'em up / fighting**: side view with a slight floor perspective and big sprites (**64×64–96×96**) for faces, effort and impact poses. Animations: guard (idle with a constant knee bounce), side walk, a **3-hit combo**, grab, knockdown and getting up. Hold the impact frame (hitstop: 2–3× the other frames) and call `SpriteForgeHitstop.Freeze(0.06f, attacker, victim)` on contact.
+- **Mobile / arcade / endless runner (9:16)**: the view depends on the mechanic. Use short, very elastic **2–4 frame cycles** and maximum squash & stretch: about 2 px wider on contact, taller on take-off (`sx`/`sy`), so touch controls feel reactive.
+- **Fixed bounding box**: every animation shares one cell, sized for the longest reach (a 32 px hero with a 48 px sword gets `margin` up to a 64 px cell), with the feet on the same row in every frame. SpriteForge always exports a uniform grid.
+- **Equipment layers**: when gear can change (sword, helmet, shield), draw and animate the body without it and list the gear parts in `"layers": {"sword": ["sword", "smear"]}`. The base sheet then excludes them, and `<name>_sword_sheet.png` has the same cells, frame names and timing. In Unity, *Tools → SpriteForge → Characters → Add Layer Sheet To Selected Character...* adds a synced child (`SpriteForgeEquipment`), and swapping gear means swapping its sprite array. Previews still show the full character. Set `character.equipment: false` to silence the hint when gear never changes.
 
 ### 4. Engine requirements (Unity)
 

@@ -1,0 +1,224 @@
+{
+  "frames": [
+    {
+      "filename": "iso_mage_shadow_idle_front_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 240
+    },
+    {
+      "filename": "iso_mage_shadow_idle_front_1",
+      "frame": {
+        "x": 28,
+        "y": 0,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 200
+    },
+    {
+      "filename": "iso_mage_shadow_idle_front_2",
+      "frame": {
+        "x": 56,
+        "y": 0,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 240
+    },
+    {
+      "filename": "iso_mage_shadow_idle_front_3",
+      "frame": {
+        "x": 84,
+        "y": 0,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 200
+    },
+    {
+      "filename": "iso_mage_shadow_walk_front_0",
+      "frame": {
+        "x": 0,
+        "y": 36,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_walk_front_1",
+      "frame": {
+        "x": 28,
+        "y": 36,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_walk_front_2",
+      "frame": {
+        "x": 56,
+        "y": 36,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_walk_front_3",
+      "frame": {
+        "x": 84,
+        "y": 36,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_idle_back_0",
+      "frame": {
+        "x": 0,
+        "y": 72,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 240
+    },
+    {
+      "filename": "iso_mage_shadow_idle_back_1",
+      "frame": {
+        "x": 28,
+        "y": 72,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 200
+    },
+    {
+      "filename": "iso_mage_shadow_idle_back_2",
+      "frame": {
+        "x": 56,
+        "y": 72,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 240
+    },
+    {
+      "filename": "iso_mage_shadow_idle_back_3",
+      "frame": {
+        "x": 84,
+        "y": 72,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 200
+    },
+    {
+      "filename": "iso_mage_shadow_walk_back_0",
+      "frame": {
+        "x": 0,
+        "y": 108,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_walk_back_1",
+      "frame": {
+        "x": 28,
+        "y": 108,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_walk_back_2",
+      "frame": {
+        "x": 56,
+        "y": 108,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    },
+    {
+      "filename": "iso_mage_shadow_walk_back_3",
+      "frame": {
+        "x": 84,
+        "y": 108,
+        "w": 28,
+        "h": 36
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "iso_mage_shadow_sheet.png",
+    "size": {
+      "w": 112,
+      "h": 144
+    },
+    "cell": {
+      "w": 28,
+      "h": 36
+    },
+    "frameTags": [
+      {
+        "name": "idle_front",
+        "from": 0,
+        "to": 3,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "walk_front",
+        "from": 4,
+        "to": 7,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "idle_back",
+        "from": 8,
+        "to": 11,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 2
+      },
+      {
+        "name": "walk_back",
+        "from": 12,
+        "to": 15,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 3
+      }
+    ],
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.06
+      ]
+    },
+    "layer_of": "iso_mage",
+    "layer": "shadow"
+  }
+}

@@ -25,6 +25,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Shading tools**: hue-shifted colour ramps, automatic rim lighting and ordered dithering.
 - **Game UI done right**: buttons with normal / hover / pressed / disabled states, 9-slice panels and bars with a damage trail, icon sets, animated cursors, sheen and bob micro-animations, drop shadows, bevels, dithered gradients and a built-in pixel font with lowercase and Spanish accents (`¿ ¡ á é ñ …`). UI is drawn at 1x on a 4px grid for a native resolution such as 480×270 (no mixels), and lint checks states, contrast, colour hierarchy, icon sizes, fonts and transition timing.
 - **VFX that follow the craft**: explosions, fire loops, slashes, hits, smoke and dust built from organic `blob` shapes, white-hot cores that cool down a hue-shifted ramp, inside-out erosion, dithered fades, ballistic spark particles and fast-in/slow-out timing. Lint checks each of these, and Unity gets an additive pixel shader and a ready-to-spawn prefab per effect.
+- **Characters built for their genre**: a `character` block (platformer, top-down, isometric, beat 'em up, mobile) checks the animation set, proportions, colour count and timing (players react on frame 0, enemies telegraph), and `layers` exports swappable equipment and shadows as synced sheets that Unity keeps in step with the body.
 - **Backgrounds that never fight the gameplay**: seamless parallax layers (`ridge`, `scatter`) with atmospheric haze, slow ambient loops (breeze, water, twinkling stars) and lint for contrast, saturation, seams and busy textures across the whole scene. Unity gets a pixel-snapped parallax prefab per layer, a UV-scroll shader and a Pixel Perfect Camera setup.
 - **Autotile tilesets**: 47-tile blob sets from a small RPG Maker A2-style drawing, with a lookup table and a demo-map preview.
 - **Image import**: turn a reference picture (yours or AI-generated) into palette pixel art and animate it.
@@ -138,7 +139,7 @@ plugins/sprite-forge/
     references/spec-format.md            spec reference
     examples/                            example specs (also usable as templates)
     unity/SpriteForgeImporter.cs         Unity importer + UI editor tools
-    unity/Runtime/                       Unity components (bar trail, UI transitions, bob, VFX player, parallax)
+    unity/Runtime/                       Unity components (bar trail, UI transitions, bob, VFX player, parallax, equipment, hitstop)
     unity/Shaders/                       additive VFX shader, UV-scroll shader for endless layers
 samples/                                 rendered examples (used in this README)
 tests/                                   unit tests + golden image hashes

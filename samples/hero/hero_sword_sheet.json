@@ -1,0 +1,550 @@
+{
+  "frames": [
+    {
+      "filename": "hero_sword_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 220
+    },
+    {
+      "filename": "hero_sword_idle_1",
+      "frame": {
+        "x": 48,
+        "y": 0,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 180
+    },
+    {
+      "filename": "hero_sword_idle_2",
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 260
+    },
+    {
+      "filename": "hero_sword_idle_3",
+      "frame": {
+        "x": 144,
+        "y": 0,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 180
+    },
+    {
+      "filename": "hero_sword_walk_0",
+      "frame": {
+        "x": 0,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_1",
+      "frame": {
+        "x": 48,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_2",
+      "frame": {
+        "x": 96,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_3",
+      "frame": {
+        "x": 144,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_4",
+      "frame": {
+        "x": 192,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_5",
+      "frame": {
+        "x": 240,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_6",
+      "frame": {
+        "x": 288,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_7",
+      "frame": {
+        "x": 336,
+        "y": 40,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_0",
+      "frame": {
+        "x": 0,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_1",
+      "frame": {
+        "x": 48,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_2",
+      "frame": {
+        "x": 96,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_3",
+      "frame": {
+        "x": 144,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_4",
+      "frame": {
+        "x": 192,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_5",
+      "frame": {
+        "x": 240,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_6",
+      "frame": {
+        "x": 288,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_walk_left_7",
+      "frame": {
+        "x": 336,
+        "y": 80,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_run_0",
+      "frame": {
+        "x": 0,
+        "y": 120,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 83
+    },
+    {
+      "filename": "hero_sword_run_1",
+      "frame": {
+        "x": 48,
+        "y": 120,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 83
+    },
+    {
+      "filename": "hero_sword_run_2",
+      "frame": {
+        "x": 96,
+        "y": 120,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 83
+    },
+    {
+      "filename": "hero_sword_run_3",
+      "frame": {
+        "x": 144,
+        "y": 120,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 83
+    },
+    {
+      "filename": "hero_sword_run_4",
+      "frame": {
+        "x": 192,
+        "y": 120,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 83
+    },
+    {
+      "filename": "hero_sword_run_5",
+      "frame": {
+        "x": 240,
+        "y": 120,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 83
+    },
+    {
+      "filename": "hero_sword_jump_0",
+      "frame": {
+        "x": 0,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero_sword_jump_1",
+      "frame": {
+        "x": 48,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero_sword_jump_2",
+      "frame": {
+        "x": 96,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 140
+    },
+    {
+      "filename": "hero_sword_jump_3",
+      "frame": {
+        "x": 144,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero_sword_jump_4",
+      "frame": {
+        "x": 192,
+        "y": 160,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 80
+    },
+    {
+      "filename": "hero_sword_attack_0",
+      "frame": {
+        "x": 0,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 40
+    },
+    {
+      "filename": "hero_sword_attack_1",
+      "frame": {
+        "x": 48,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 50
+    },
+    {
+      "filename": "hero_sword_attack_2",
+      "frame": {
+        "x": 96,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 160
+    },
+    {
+      "filename": "hero_sword_attack_3",
+      "frame": {
+        "x": 144,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_attack_4",
+      "frame": {
+        "x": 192,
+        "y": 200,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_hurt_0",
+      "frame": {
+        "x": 0,
+        "y": 240,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_hurt_1",
+      "frame": {
+        "x": 48,
+        "y": 240,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_hurt_2",
+      "frame": {
+        "x": 96,
+        "y": 240,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_death_0",
+      "frame": {
+        "x": 0,
+        "y": 280,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_death_1",
+      "frame": {
+        "x": 48,
+        "y": 280,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_death_2",
+      "frame": {
+        "x": 96,
+        "y": 280,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_death_3",
+      "frame": {
+        "x": 144,
+        "y": 280,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_death_4",
+      "frame": {
+        "x": 192,
+        "y": 280,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    },
+    {
+      "filename": "hero_sword_death_5",
+      "frame": {
+        "x": 240,
+        "y": 280,
+        "w": 48,
+        "h": 40
+      },
+      "duration": 100
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "hero_sword_sheet.png",
+    "size": {
+      "w": 384,
+      "h": 320
+    },
+    "cell": {
+      "w": 48,
+      "h": 40
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward",
+        "fps": 6,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "walk",
+        "from": 4,
+        "to": 11,
+        "direction": "forward",
+        "fps": 10,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "walk_left",
+        "from": 12,
+        "to": 19,
+        "direction": "forward",
+        "fps": 10,
+        "loop": true,
+        "row": 2
+      },
+      {
+        "name": "run",
+        "from": 20,
+        "to": 25,
+        "direction": "forward",
+        "fps": 12,
+        "loop": true,
+        "row": 3
+      },
+      {
+        "name": "jump",
+        "from": 26,
+        "to": 30,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 4
+      },
+      {
+        "name": "attack",
+        "from": 31,
+        "to": 35,
+        "direction": "forward",
+        "fps": 14,
+        "loop": false,
+        "row": 5
+      },
+      {
+        "name": "hurt",
+        "from": 36,
+        "to": 38,
+        "direction": "forward",
+        "fps": 10,
+        "loop": false,
+        "row": 6
+      },
+      {
+        "name": "death",
+        "from": 39,
+        "to": 44,
+        "direction": "forward",
+        "fps": 10,
+        "loop": false,
+        "row": 7
+      }
+    ],
+    "unity": {
+      "ppu": 32,
+      "pivot": [
+        0.5,
+        0.06
+      ]
+    },
+    "layer_of": "hero",
+    "layer": "sword"
+  }
+}
