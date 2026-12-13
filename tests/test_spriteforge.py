@@ -970,6 +970,107 @@ class TestActor(unittest.TestCase):
         self.assertEqual(top, A["outline"], "the silhouette's top edge is the outline colour")
 
 
+class TestUIKit(unittest.TestCase):
+    """UI kit generator: states, toggles, bars, 9-slice frames, badges, spinners, atlas borders."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfui
+        cls.su = sfui
+        cls.tmp = tempfile.mkdtemp()
+        pal = sf.build_palette("forge")
+        cls.col = staticmethod(lambda k: sf.color(pal, k))
+        cls.res = sf.render(os.path.join(SKILL, "examples", "uikit_scifi.json"), os.path.join(cls.tmp, "out"))
+        with open(cls.res["atlas"][:-4] + ".json", encoding="utf-8") as f:
+            cls.doc = json.load(f)
+        cls.sprites = {sp["name"]: sp for sp in cls.doc["sprites"]}
+        with Image.open(cls.res["atlas"]) as im:
+            cls.atlas = im.convert("RGBA")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def crop(self, nm):
+        sp = self.sprites["scifi_ui_" + nm]
+        return self.atlas.crop((sp["x"], sp["y"], sp["x"] + sp["w"], sp["y"] + sp["h"]))
+
+    def test_validation_names_the_problem(self):
+        for bad, word in (({"wat": 1}, "unknown key"), ({"materials": ["plasma"]}, "materials"),
+                          ({"bars": {"style": "round"}}, "slant"), ({"spinners": ["wheel"]}, "spinners"),
+                          ({"icon_buttons": ["home"]}, "icon_buttons"), ({"buttons": {"sizes": [[8, 4]]}}, "sizes"),
+                          ({"badges": ["star"]}, "badges")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sf.SpecError) as cm:
+                    sf.validate({"name": "x", "uikit": bad})
+                self.assertIn(word, str(cm.exception))
+        sf.validate({"name": "x", "uikit": {}})
+        sf.validate({"name": "x", "uikit": {"colors": ["#ff8800", "c2"], "bars": False}})
+
+    def test_atlas_pieces_do_not_overlap_and_are_saved(self):
+        boxes = [(sp["x"], sp["y"], sp["x"] + sp["w"], sp["y"] + sp["h"]) for sp in self.doc["sprites"]]
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], (a, b))
+        self.assertEqual(self.doc["meta"]["kind"], "ui_kit")
+        self.assertEqual(self.doc["meta"]["unity"]["ppu"], 100, "UI sprites use PPU 100: one texel per UI pixel")
+        out = self.res["out_dir"]
+        for sp in self.doc["sprites"][:20]:
+            self.assertTrue(os.path.isfile(os.path.join(out, "pieces", sp["name"] + ".png")))
+
+    def test_button_states_differ_and_pressed_sinks(self):
+        imgs = {st: self.crop(f"button_steel_48x16_{st}") for st in ("normal", "hover", "pressed", "disabled")}
+        sigs = {st: im.tobytes() for st, im in imgs.items()}
+        self.assertEqual(len(set(sigs.values())), 4, "each state looks different")
+        self.assertEqual(imgs["pressed"].getbbox()[1], 2, "the pressed face drops by the lip height")
+        self.assertEqual(imgs["normal"].getbbox()[1], 0)
+        sp = self.sprites["scifi_ui_button_steel_48x16_normal"]
+        L, B, R, T = sp["border"]
+        self.assertEqual(sp["nine_slice"], [L, T, R, B])
+        self.assertTrue(L + R < sp["w"] and B + T < sp["h"], "a 9-slice border leaves a centre to stretch")
+
+    def test_nine_slice_stretch_keeps_corners(self):
+        im = self.crop("frame_cyan_24")
+        b = self.sprites["scifi_ui_frame_cyan_24"]["border"]
+        big = self.su.nine_slice_stretch(im, b, 80, 50)
+        self.assertEqual(big.crop((0, 0, 5, 5)).tobytes(), im.crop((0, 0, 5, 5)).tobytes())
+        self.assertEqual(big.crop((75, 45, 80, 50)).tobytes(), im.crop((19, 19, 24, 24)).tobytes())
+        self.assertEqual(im.getpixel((12, 12))[3], 0, "glow frames are hollow")
+
+    def test_bar_levels_fill_in_order(self):
+        def lit(nm):
+            frame = self.crop("bar_h_frame").tobytes()
+            im = self.crop(nm)
+            return sum(1 for a, b in zip(im.tobytes()[::4], frame[::4]) if a != b)
+        counts = [lit(f"bar_h_red_{lv}") for lv in (100, 75, 50, 25, 0)]
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertEqual(counts[-1], 0, "an empty bar is the frame alone")
+        self.assertGreater(counts[0], 0)
+
+    def test_toggles_and_spinners_animate(self):
+        sheets = {os.path.basename(p): p for p in self.res["sheets"]}
+        self.assertIn("scifi_ui_toggle_steel_sheet.png", sheets)
+        with open(sheets["scifi_ui_toggle_steel_sheet.png"][:-4] + ".json", encoding="utf-8") as f:
+            tags = {t["name"]: t for t in json.load(f)["meta"]["frameTags"]}
+        self.assertFalse(tags["turn_on"]["loop"] or tags["turn_off"]["loop"])
+        self.assertNotEqual(self.crop("toggle_steel_off").tobytes(), self.crop("toggle_steel_on").tobytes())
+        for style in self.su.SPINNERS:
+            fr = self.su.spinner_frames(style, 24, [self.col(k) for k in self.su.COLORS["white"]], self.col("ink"))
+            self.assertEqual(len({f.tobytes() for f in fr}), len(fr), f"{style}: every frame differs")
+            self.assertEqual(len(fr), 12 if style == "dots" else 8)
+
+    def test_badges_gems_and_icons_are_outlined(self):
+        ink = self.col("ink")
+        for nm in ("badge_shield_red", "badge_crest_blue", "badge_wings_green", "badge_crest_wings_yellow",
+                   "gem_blue_up", "orb_green", "star_full", "heart_half", "round_red_normal", "icon_dark_close_normal"):
+            with self.subTest(piece=nm):
+                im = self.crop(nm)
+                px = im.load()
+                x0, y0, x1, y1 = im.getbbox()
+                top = next(px[x, y0] for x in range(x0, x1) if px[x, y0][3])
+                self.assertEqual(top, ink, "the top edge is the outline colour")
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

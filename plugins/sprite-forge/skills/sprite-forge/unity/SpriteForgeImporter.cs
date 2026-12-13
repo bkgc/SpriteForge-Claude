@@ -18,7 +18,8 @@
 //                                             (<name>_RuleTiles/) when the 2D Tilemap Extras package is present.
 //   <name>_atlas.png + <name>_atlas.json   -> Sprite (Multiple) sliced into named sprites (interiors: floors,
 //                                             wall rows, furniture with a bottom pivot) and Rule Tiles for
-//                                             every floor and wall (SpriteForgeRuleTiles.cs).
+//                                             every floor and wall (SpriteForgeRuleTiles.cs). UI kit atlases
+//                                             (kind "ui_kit") carry a 9-slice border per sprite and PPU 100.
 // Menus: Tools > SpriteForge > Reimport SpriteForge Assets
 //        Tools > SpriteForge > UI > Setup Pixel-Perfect Canvas > 480x270 ... (Canvas Scaler + Pixel Perfect)
 //        Tools > SpriteForge > UI > Create Sprite Atlas From Selected Folder (Point, no compression)
@@ -63,7 +64,7 @@ namespace SpriteForge.EditorTools
         public SFRuleTile[] rule_tiles;
     }
     [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
-    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; }
+    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; public int[] border; }
     [Serializable] internal class SFRule { public string[] sprites; public string output; public int[] neighbors; }
     [Serializable] internal class SFRuleTile { public string name; public string kind; public string @default; public SFRule[] rules; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFSprite[] sprites; public SFMeta meta; }
@@ -95,7 +96,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 7;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -224,6 +225,9 @@ namespace SpriteForge.EditorTools
                 {
                     SpriteRect r = MakeRect(sp.name, sp.x, sp.y, sp.w, sp.h, texH, info, existing);
                     if (sp.pivot != null && sp.pivot.Length == 2) r.pivot = new Vector2(sp.pivot[0], sp.pivot[1]);
+                    // per-sprite 9-slice border, Unity order L, B, R, T (UI kit buttons, bars, frames, panels)
+                    if (sp.border != null && sp.border.Length == 4)
+                        r.border = new Vector4(sp.border[0], sp.border[1], sp.border[2], sp.border[3]);
                     rects.Add(r);
                 }
             }
