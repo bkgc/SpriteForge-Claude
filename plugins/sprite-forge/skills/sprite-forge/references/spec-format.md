@@ -221,6 +221,41 @@ Outputs for each export size `S` (and again with `_night` after `S` when `night`
 - `<name>_<S>_pickups_sheet.png` + `.json`: one row per pickup, 8 looping frames.
 - `<name>_<S>_side_demo.png`, `<name>_<S>_top_demo.png`, `<name>_side_demo.gif` (the living side scene, by day and as `<name>_night_side_demo.gif`) and `<name>_preview.png`.
 
+## Actor block
+
+Animated characters, enemies and animals drawn by code. No `size` or `parts` needed; the palette defaults to `forge`. `actor` is one object or a list.
+
+```jsonc
+{"name": "party", "actor": [
+  {"name": "knight", "kind": "humanoid", "view": "side", "mirror": true,
+   "size": [40, 40],                       // cell, 16..96 px (side 40x40, top-down 32x32 by default)
+   "hair": "short",                        // short | long | spiky | bald | ponytail
+   "hat": "helmet", "plume": true,         // none | helmet | hood | wizard | band | horns
+   "weapon": "sword", "shield": true, "cape": true,  // none | sword | axe | spear | staff | dagger | bow | hammer
+   "element": "fire",                      // colour of casts and projectiles: fire ice poison arcane light shadow nature water blood electric
+   "colors": {"top": "c", "metal": "m", "cape": "r"},   // ramp letters, palette keys or #hex per slot
+   "actions": {"IDLE": 10, "RUN": 16, "ATTACK": 7, "HURT": 3,
+               "Finisher": {"frames": 10, "motion": "combo", "fps": 16}},
+   "slash": "vertical",                    // or horizontal (top-down default)
+   "shadow": "separate"},                  // separate | baked | none
+  {"name": "hero", "view": "topdown", "directions": 8, "naming": "action_Direction", "dir_names": "words"},
+  {"name": "Mushroom", "kind": "mushroom", "variant": 0,
+   "actions": {"Idle": 6, "Hit": 3, "Die": 10, "AttackWithStun": {"frames": 10, "motion": "attack_stun"}}},
+  {"name": "deer2", "kind": "animal", "species": "deer", "variant": 1}
+]}
+```
+
+- Humanoid motions: idle, walk, run, jump, attack, attack2, combo, cast, shoot, hurt, stun, dash, block, cheer, death, death_normal. Animal motions: idle, walk, run, attack, hurt, stun, death, special. Mushroom motions: idle, walk, run, attack, combo, hurt, stun, attack_stun, death. Aliases: hit, damage → hurt; die, dead → death; slash → attack; move → walk.
+- Colour slots: skin, hair, top, bottom, boots, metal, accent, wood, cape (humanoids); fur, belly, hoof, horn, beak, tusk, tip (animals); cap, spots, stem, feet, spore (mushroom).
+- Other keys: `portrait` (humanoids, default true), `gif` (default true), `outline` (palette key), `naming` Name-Action | action_Direction | name_action, `dir_names` words (Down, UpRight...) | compass (S, NE...).
+
+Outputs per actor:
+
+- `<actor>_sheet.png` + `.json`: one row per action (and per direction), `meta.actor` with directions, actions (frames, motion, label, loop) and `events` (`strike`, `spawn`, `hit`, `takeoff`, `ground`, `stun` frames), `meta.unity` with PPU and pivot.
+- `<actor>_shadow_sheet` (`layer_of`), `<actor>_flash_sheet` (`variant_of`), `<actor>_stunfx_sheet` (`overlay_for`) and, with cast or shoot, `<actor>_projectile_sheet` (fly, impact).
+- `strips/<actor>/…png` per action and direction, with `_Shadow` strips for jump, cheer and deaths; `grids/<actor>_<action>_grid.png` for multi-direction actors; `gifs/<actor>_<action>.gif`; `<actor>_portrait.png` and `_portrait_framed.png`.
+- `<name>_preview.png`: every actor and action on one checkerboard.
+
 ## Image import
 
 ```jsonc

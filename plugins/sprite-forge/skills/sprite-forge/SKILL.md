@@ -283,6 +283,18 @@ Two rules hold for every scene and background:
 - **Check the demos**: a side-view scene (sky, skyline, background hill, blocks, platform, bridge, props), its animated GIF, and a top-down scene, by day and by night, before handing the kit over. Look for seams, mismatched corners and props floating above the ground.
 - **Unity**: tilesets get Rule Tiles, atlases are sliced with their pivots, and sky, skyline, far and foreground sheets carry `meta.background`, so the importer builds a parallax prefab for each.
 
+## Actors (characters, enemies and animals drawn by code)
+
+For a full animated cast without drawing parts by hand, write a spec with an `"actor"` block (one actor or a list); see `examples/actor_topdown_hero.json`, `examples/actor_side_party.json`, `examples/actor_mushroom.json`, `examples/actor_animals.json` and the *Actor block* in `references/spec-format.md`.
+
+- **Kinds**: `humanoid` (hair, hat, weapon, shield, cape, colour slots), `animal` (bunny, bird, boar, fox, deer, wolf, bear, each with colour variants and a special action such as fly, graze, howl or stand) and `mushroom` (an enemy with stun, a stun attack and a death that ends with the cap on the ground).
+- **Views**: `side` (faces right; `mirror: true` adds the left versions) or `topdown` with 4 or 8 directions. West-facing directions are mirrored from the east ones, so a character never changes shape when it turns.
+- **Actions with their own frame counts**: `actions` is a list or a map such as `{"IDLE": 10, "RUN": 16, "ATTACK": 7, "HURT": 3}`. Names keep your capitalisation; common words (`hit`, `die`, `slash`) map to motions, and `{"frames", "motion", "label", "fps", "loop"}` gives full control. Motions: idle, walk, run, jump, attack, attack2, combo, cast, shoot, hurt, stun, dash, block, cheer, death (disintegrates), death_normal (falls and lies down).
+- **The craft is in the motion**: anticipation before attacks, a smear on the swing, a hit frame marked as an event, squash on landing, a knock-back on hurt, a fall that ends low and still. Check the GIFs: a sword should read in one frame, and the body should keep its volume.
+- **Layers that stay in sync**: a separate shadow sheet (`shadow: "separate"`, default; `baked` or `none`), a white hit-flash sheet, a looping stun-stars overlay and, for casters and archers, a 16 px projectile with fly and impact clips. All share the cell size and pivot of the main sheet.
+- **Files the way engines and asset packs expect**: one strip per action and direction (`Name-Action.png` for side views, `Action_Direction.png` for top-down, or `name_action`), `_Shadow` strips for jumps and deaths, a grid per action with one row per direction, GIFs, and a 48 px portrait plus a framed one for the UI.
+- **Unity**: every sheet becomes clips (one per action and direction, looping only where it should) and an Animator Controller; events in `meta.actor.events` name the frames where a hit lands (`strike`), a projectile leaves (`spawn`), damage is taken (`hit`), a jump leaves or lands (`takeoff`, `ground`) and a stun starts (`stun`).
+
 ## Image import
 
 A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2], "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"]}`. It is resized, snapped to the palette (or to `keys`) and alpha-thresholded, then animated like any other part. Use it to turn the user's art or an AI-generated picture into consistent palette pixel art; clean up afterwards with shapes/pixels.
