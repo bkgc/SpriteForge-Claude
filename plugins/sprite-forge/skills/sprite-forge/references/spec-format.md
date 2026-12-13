@@ -252,6 +252,39 @@ Outputs per actor:
 - `strips/<actor>/…png` per action and direction, with `_Shadow` strips for jump, cheer and deaths; `grids/<actor>_<action>_grid.png` for multi-direction actors; `gifs/<actor>_<action>.gif`; `<actor>_portrait.png` and `_portrait_framed.png`.
 - `<name>_preview.png`: every actor and action on one checkerboard.
 
+## UI kit block
+
+A whole UI kit from one spec, drawn at 1x. No `size` or `parts` needed; the palette defaults to `forge`. Every section is on unless set to `false`; a list sets the section's items, an object its options.
+
+```jsonc
+{"name": "scifi_ui", "uikit": {
+  "materials": ["steel", "dark", "bronze"],      // steel dark bronze gold wood stone, a palette key or #hex
+  "colors": ["red", "yellow", "blue", "green"],  // red orange yellow green cyan blue purple white, a key or #hex
+  "outline": "ink",
+  "buttons": {"sizes": [[32, 12], [48, 16]], "states": ["normal", "hover", "pressed", "disabled"]},
+  "icon_buttons": ["left", "right", "up", "down", "plus", "minus", "close", "check", "play", "pause"],
+  "round_buttons": {"size": 14},
+  "toggles": {"size": [24, 12], "color": "green"},
+  "checkboxes": {"size": 10},
+  "bars": {"length": 48, "thickness": 7, "style": "slant", "levels": [100, 75, 50, 25, 0],
+           "segments": 0, "vertical": true, "material": "steel"},
+  "frames": {"sizes": [16, 24, 32], "colors": ["white", "cyan"], "corners": true},
+  "panels": {"size": 32},
+  "gems": {"size": 13, "arrows": ["none", "up"], "orbs": true},
+  "badges": ["shield", "crest", "wings", "crest_wings"],
+  "stars": {"size": 13}, "hearts": {"size": 11}, "leds": {"size": [7, 4]},
+  "spinners": {"list": ["segments", "petals", "dots"], "size": 24, "colors": ["white"]},
+  "reference_resolution": [480, 270], "columns": 256
+}}
+```
+
+Outputs:
+
+- `<name>_atlas.png` + `.json` (`meta.kind` `ui_kit`, `unity.ppu` 100): every piece as a named sprite `<name>_<piece>` with `group` and its material, colour, state or level. 9-slice pieces (buttons, bar frames and fills, glow frames, panels) carry `border` in Unity order (L, B, R, T) and `nine_slice` as (L, T, R, B).
+- `pieces/<name>_<piece>.png`: one PNG per piece, for engines without atlas import.
+- `<name>_toggle_<material>_sheet` (`turn_on`, `turn_off`) and `<name>_spinner_<style>_<color>_sheet` (`spin`, looping), with `meta.ui`.
+- `<name>_preview.png`: the atlas, stretched 9-slice tests and the spinner frames.
+
 ## Image import
 
 ```jsonc

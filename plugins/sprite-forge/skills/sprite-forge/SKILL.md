@@ -289,6 +289,20 @@ For a full animated cast without drawing parts by hand, write a spec with an `"a
 - **Files the way engines and asset packs expect**: one strip per action and direction (`Name-Action.png` for side views, `Action_Direction.png` for top-down, or `name_action`), `_Shadow` strips for jumps and deaths, a grid per action with one row per direction, GIFs, and a 48 px portrait plus a framed one for the UI.
 - **Unity**: every sheet becomes clips (one per action and direction, looping only where it should) and an Animator Controller; events in `meta.actor.events` name the frames where a hit lands (`strike`), a projectile leaves (`spawn`), damage is taken (`hit`), a jump leaves or lands (`takeoff`, `ground`) and a stun starts (`stun`).
 
+## UI kits (a whole kit from one spec)
+
+For a full set of game-UI pieces in one style, write a spec with a `"uikit"` block; see `examples/uikit_scifi.json` and the *UI kit block* in `references/spec-format.md`. Every section is on unless set to `false`, so `{"uikit": {}}` builds the default kit. The UI rules above still apply: everything is drawn at 1x on a 4 px grid.
+
+- **One material and colour system**: `materials` (steel, dark, bronze, gold, wood, stone, or a palette key / #hex) give buttons, toggles, panels and bar frames; `colors` (red, orange, yellow, green, cyan, blue, purple, white, or a key / #hex) give fills, gems, badges, LEDs, round buttons and glow frames.
+- **Buttons with real states**: pill buttons per size in normal, hover, pressed (the face drops by the lip, no gloss) and disabled; square icon buttons with arrows, plus, minus, close, check, play and pause; domed round buttons.
+- **Controls**: toggles with off / on pieces and 4-frame `turn_on` / `turn_off` clips, checkboxes and radios.
+- **Bars**: slanted or capsule frames with a separate fill piece (both 9-slice, so they stretch to any length), optional segments, pre-filled levels such as 100 / 75 / 50 / 25 / 0, and vertical bars.
+- **Frames and panels**: hollow glowing 9-slice frames with corner accents, and riveted plates with or without a sunken screen.
+- **Gems and badges**: cut diamonds with optional arrows, orbs, outline and faceted shields, winged rank banners and a crest with wings; stars and hearts (full, half, empty); LEDs on and off.
+- **Spinners**: segments, petals and dots, each a looping sheet where the lit piece walks round with a fading trail.
+- **Check the preview**: it shows the atlas, stretched 9-slice tests (buttons, a screen panel, a glow frame, filled bars) and every spinner frame. Look for corners that smear when stretched and states that are hard to tell apart.
+- **Unity**: the atlas is sliced into named sprites with their 9-slice borders and PPU 100 (one texel per UI pixel); toggle and spinner sheets get clips that drive a UI Image.
+
 ## Image import
 
 A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2], "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"]}`. It is resized, snapped to the palette (or to `keys`) and alpha-thresholded, then animated like any other part. Use it to turn the user's art or an AI-generated picture into consistent palette pixel art; clean up afterwards with shapes/pixels.
