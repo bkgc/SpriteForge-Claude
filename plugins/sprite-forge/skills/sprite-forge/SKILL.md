@@ -261,6 +261,65 @@ For top-down / 3/4-view rooms (houses, shops, dungeons with furniture), write a 
 - **Check the demo room** in the preview (an autotiled two-room layout with your props) before handing the pack over: floors must not show a grid, walls must line up, props must sit on the floor.
 - **Unity**: copy the output folder into `Assets/`. The atlas is sliced into named sprites, PPU = tile size (one tile = one unit), and with *2D Tilemap Extras* installed every floor, wall and the border get a **Rule Tile** in `<name>_<size>_RuleTiles/`, ready for the Tile Palette.
 
+## Scenery (level kits: terrain, backgrounds, city, props, items, day / night)
+
+For platformer and overworld kits write a spec with a `"scenery"` block; see `examples/scenery_platformer.json`, `examples/scenery_city.json` and the *Scenery block* in `references/spec-format.md`. Same 16 px design grid and `export_scales` as interiors.
+
+Two rules hold for every scene and background:
+
+- **Build it from pieces, like a kit.** Never paint a scene or a background as one flat picture. Draw each element on its own (one building, one tree, one lamp, one platform end) with its own full detail: lit edge, shaded side, trim, roof or top details, a darker base. Then assemble the scene from those pieces. Pieces get more detail than a whole picture would, they can be reused and rearranged in the engine, and the finish looks more professional. The generator works this way: skyline layers are assembled from separate buildings (`skyline.pieces`, each exported as `skyline<i>_building<j>` in the atlas), facades are modular tiles and props are single sprites.
+- **Make it alive.** Where it makes sense, scenery and objects move: trees, bushes, grass, flowers and mushrooms sway 1–2 px with their base fixed, vines and chains swing, torches flicker, lamps buzz, traffic lights cycle, and at night the near skyline switches windows on and off and blinks antenna lights. Keep it subtle, slow and looping (2–8 fps). Every living prop gets its own `prop_<id>` sheet with a loop clip, next to the still sprite in the atlas, and the side demo is also written as an animated GIF. `"animate": false` (whole kit or one prop) turns it off.
+
+
+- **One layout, many themes**: `side.themes` lists terrain themes (spring, summer, autumn, winter, lava, ice, desert, dungeon, industrial) or new ones as `{"rust": {"base": "industrial", "cap": [...], "body": [...]}}`. Every theme is drawn from the same mask, so all sets share their shape and only the materials change. `curves: true` adds a rounded-corner version of each set. Each set is a 47-tile autotile with a Rule Tile.
+- **Background layers**: `side.background` makes darker, desaturated copies of every set for a layer behind the gameplay (`darken`, optional `tint` and `amount`, several versions allowed, e.g. a violet one). `far: true` adds a seamless far-background tile per theme. Keep background layers lower in contrast than the gameplay layer.
+- **Platforms**: one-way platforms (left / mid / right / single), pillars (top / mid / bottom) and a rope bridge per side theme.
+- **Top-down terrain**: `topdown.themes` (dirt, sand, water, plateau, stone) are patches over a grass ground tile, with `curves` for rounded corners; the plateau gets a cliff face on its south side.
+- **Sky and city**: `sky` is a dithered gradient strip; `skyline` makes 1-5 seamless layers assembled from separately drawn buildings (`pieces` per layer, default 6) that fade toward a tint with distance, plus a composite; `foreground` is a dark silhouette strip in front. `facades` (brick, wood, glass, panel, stone, stucco) give modular building-front tiles: wall, window, lit window, door, shop window, awning, cornice and base.
+- **Props**: trees (pine, round, palm), bushes, rocks, mushrooms, flowers, grass, beehive, hanging vine and chain, barrel, crate, sign, fence, torch, spikes, chest, and street props (lamp, traffic light, pole, street sign, bin, trash bag, hydrant, bench, cone). Pivots at the feet; hanging props pivot at the top.
+- **Items**: `items` maps a base shape (sword, axe, pickaxe, shield, helmet, armor, ring, potion, book, chest, gem, key, bow, staff, scroll, apple, bread, meat) to material tiers (wood, leather, bronze, iron, steel, gold, crystal, obsidian, and colours red, crimson, blue, cyan, green, purple, yellow, white, dark). Tiers share the exact silhouette; the atlas has one row per shape and names like `<name>_<S>_item_sword_gold`.
+- **Pickups**: `pickups: ["coin", "gem"]` are 8-frame loops (coin spin, gem glint).
+- **Day and night**: `night: true` (or `{"darken", "tint", "amount"}`) writes every output again as `<name>_<S>_night_...`: darker and cooler, with lamps, torches, lit windows and lava glow kept bright. `sky.night_ramp` gives the night sky its own colours.
+- **Check the demos**: a side-view scene (sky, skyline, background hill, blocks, platform, bridge, props), its animated GIF, and a top-down scene, by day and by night, before handing the kit over. Look for seams, mismatched corners and props floating above the ground.
+- **Unity**: tilesets get Rule Tiles, atlases are sliced with their pivots, and sky, skyline, far and foreground sheets carry `meta.background`, so the importer builds a parallax prefab for each.
+
+## Actors (characters, enemies and animals drawn by code)
+
+For a full animated cast without drawing parts by hand, write a spec with an `"actor"` block (one actor or a list); see `examples/actor_topdown_hero.json`, `examples/actor_side_party.json`, `examples/actor_mushroom.json`, `examples/actor_animals.json` and the *Actor block* in `references/spec-format.md`.
+
+- **Kinds**: `humanoid` (hair, hat, weapon, shield, cape, colour slots), `animal` (bunny, bird, boar, fox, deer, wolf, bear, each with colour variants and a special action such as fly, graze, howl or stand) and `mushroom` (an enemy with stun, a stun attack and a death that ends with the cap on the ground).
+- **Views**: `side` (faces right; `mirror: true` adds the left versions) or `topdown` with 4 or 8 directions. West-facing directions are mirrored from the east ones, so a character never changes shape when it turns.
+- **Actions with their own frame counts**: `actions` is a list or a map such as `{"IDLE": 10, "RUN": 16, "ATTACK": 7, "HURT": 3}`. Names keep your capitalisation; common words (`hit`, `die`, `slash`) map to motions, and `{"frames", "motion", "label", "fps", "loop"}` gives full control. Motions: idle, walk, run, jump, attack, attack2, combo, cast, shoot, hurt, stun, dash, block, cheer, death (disintegrates), death_normal (falls and lies down).
+- **The craft is in the motion**: anticipation before attacks, a smear on the swing, a hit frame marked as an event, squash on landing, a knock-back on hurt, a fall that ends low and still. Check the GIFs: a sword should read in one frame, and the body should keep its volume.
+- **Layers that stay in sync**: a separate shadow sheet (`shadow: "separate"`, default; `baked` or `none`), a white hit-flash sheet, a looping stun-stars overlay and, for casters and archers, a 16 px projectile with fly and impact clips. All share the cell size and pivot of the main sheet.
+- **Files the way engines and asset packs expect**: one strip per action and direction (`Name-Action.png` for side views, `Action_Direction.png` for top-down, or `name_action`), `_Shadow` strips for jumps and deaths, a grid per action with one row per direction, GIFs, and a 48 px portrait plus a framed one for the UI.
+- **Unity**: every sheet becomes clips (one per action and direction, looping only where it should) and an Animator Controller; events in `meta.actor.events` name the frames where a hit lands (`strike`), a projectile leaves (`spawn`), damage is taken (`hit`), a jump leaves or lands (`takeoff`, `ground`) and a stun starts (`stun`).
+
+## UI kits (a whole kit from one spec)
+
+For a full set of game-UI pieces in one style, write a spec with a `"uikit"` block; see `examples/uikit_scifi.json` and the *UI kit block* in `references/spec-format.md`. Every section is on unless set to `false`, so `{"uikit": {}}` builds the default kit. The UI rules above still apply: everything is drawn at 1x on a 4 px grid.
+
+- **One material and colour system**: `materials` (steel, dark, bronze, gold, wood, stone, or a palette key / #hex) give buttons, toggles, panels and bar frames; `colors` (red, orange, yellow, green, cyan, blue, purple, white, or a key / #hex) give fills, gems, badges, LEDs, round buttons and glow frames.
+- **Buttons with real states**: pill buttons per size in normal, hover, pressed (the face drops by the lip, no gloss) and disabled; square icon buttons with arrows, plus, minus, close, check, play and pause; domed round buttons.
+- **Controls**: toggles with off / on pieces and 4-frame `turn_on` / `turn_off` clips, checkboxes and radios.
+- **Bars**: slanted or capsule frames with a separate fill piece (both 9-slice, so they stretch to any length), optional segments, pre-filled levels such as 100 / 75 / 50 / 25 / 0, and vertical bars.
+- **Frames and panels**: hollow glowing 9-slice frames with corner accents, and riveted plates with or without a sunken screen.
+- **Gems and badges**: cut diamonds with optional arrows, orbs, outline and faceted shields, winged rank banners and a crest with wings; stars and hearts (full, half, empty); LEDs on and off.
+- **Spinners**: segments, petals and dots, each a looping sheet where the lit piece walks round with a fading trail.
+- **Check the preview**: it shows the atlas, stretched 9-slice tests (buttons, a screen panel, a glow frame, filled bars) and every spinner frame. Look for corners that smear when stretched and states that are hard to tell apart.
+- **Unity**: the atlas is sliced into named sprites with their 9-slice borders and PPU 100 (one texel per UI pixel); toggle and spinner sheets get clips that drive a UI Image.
+
+## Magic VFX (one effect, every element)
+
+For spell effects in several elements, write a spec with a `"magic"` block; see `examples/magic_spells.json` and the *Magic block* in `references/spec-format.md`. Each effect is drawn once as a brightness pattern, then recoloured per element from a dark tint to a white-hot core, so every row has the same timing and silhouette. The VFX rules above still apply.
+
+- **Elements**: fire, arcane, ice, nature, earth, wind, spirit, blood and void by default (one row each), plus holy, lightning and poison, or custom ones with their own ramp. An effect can take its own element list.
+- **One-shot styles** (build-up, peak, dissipate in one clip; one row and one Unity clip per element, named by element): `pinwheel` (curved blades spinning out of a hot core, collapsing into a twinkle), `burst` (swirling sparks that flare into flame tongues and sink into a glowing crown) and `beam` (a ground line, a glowing disc, a column of light that narrows to a thread, rising sparks).
+- **Phased styles** (`<element>_initial` plays once, `<element>_loop` repeats while the spell lives, then `<element>_end` or `<element>_impact`): `vortex` (broken rings around a dark eye), `portal` (the same, tilted flat on the ground, tearing into four lobes at the end) and `projectile` (muzzle flash, a flickering bolt pointing right, then a diamond flash, a cross flare and scattering sparks). The loop turns a whole period, so its last frame flows into its first.
+- **Frame counts**: `frames` for one-shots (17 by default for 64 px spells, 16 for beams); `phases` for phased styles, e.g. `{"initial": 2, "loop": 8, "impact": 7}`.
+- **Check the preview and the GIFs on a dark background**: the pixels are opaque ramp colours meant for the additive material, so the dark steps read as dim light in the game.
+- **Unity**: every sheet is marked additive and front-layer, so it gets a `_VFX` prefab with the additive material. Phased sheets get `initial` chained into `loop` in the controller; call `SpriteForgeVFX.Spawn(prefab, pos, "ice")` to pick an element and `End()` to play the end or impact clip and remove the effect. Beams pivot on the ground line.
+
 ## Image import
 
 A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2], "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"]}`. It is resized, snapped to the palette (or to `keys`) and alpha-thresholded, then animated like any other part. Use it to turn the user's art or an AI-generated picture into consistent palette pixel art; clean up afterwards with shapes/pixels.

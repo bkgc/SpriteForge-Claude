@@ -18,13 +18,17 @@
 //                                             (<name>_RuleTiles/) when the 2D Tilemap Extras package is present.
 //   <name>_atlas.png + <name>_atlas.json   -> Sprite (Multiple) sliced into named sprites (interiors: floors,
 //                                             wall rows, furniture with a bottom pivot) and Rule Tiles for
-//                                             every floor and wall (SpriteForgeRuleTiles.cs).
+//                                             every floor and wall (SpriteForgeRuleTiles.cs). UI kit atlases
+//                                             (kind "ui_kit") carry a 9-slice border per sprite and PPU 100.
 // Menus: Tools > SpriteForge > Reimport SpriteForge Assets
 //        Tools > SpriteForge > UI > Setup Pixel-Perfect Canvas > 480x270 ... (Canvas Scaler + Pixel Perfect)
 //        Tools > SpriteForge > UI > Create Sprite Atlas From Selected Folder (Point, no compression)
 // UI specs (with a "ui" block) get AnimationClips that drive a UI Image instead of a SpriteRenderer.
 // VFX specs (with a "vfx" block) also get <name>_VFX.prefab: additive material for "blend": "additive",
 // sorting layer GroundFX/VFX for "layer": "back"/"front", and the SpriteForgeVFX player.
+// Magic sheets ("magic" block) have one clip per element ("fire", "ice"...) or, for phased spells,
+// "<element>_initial" -> "<element>_loop" (chained in the controller) and "<element>_end" / "_impact";
+// SpriteForgeVFX.PlayElement("ice") switches element and End() plays the end clip, then removes the effect.
 //        Tools > SpriteForge > VFX > Create Pixel Spark Particles From Selected Sprite
 // Background specs (with a "background" block) get <name>_BG.prefab: Tiled 3x wide for seamless layers,
 // Background/Foreground sorting by depth, SpriteForgeParallax (pixel-snapped parallax and auto-scroll);
@@ -52,7 +56,7 @@ namespace SpriteForge.EditorTools
     [Serializable] internal class SFTag { public string name; public int from; public int to; public float fps; public bool loop; public int row; }
     [Serializable] internal class SFUnity { public float ppu; public float[] pivot; }
     [Serializable] internal class SFUi { public int[] reference_resolution; public int grid; }
-    [Serializable] internal class SFVfx { public string blend; public string layer; }
+    [Serializable] internal class SFVfx { public string blend; public string layer; public bool phased; public string end_phase; public string[] elements; }
     [Serializable] internal class SFBackground { public float depth; public string role; public bool seamless; public float scroll; }
     [Serializable] internal class SFMeta
     {
@@ -63,7 +67,7 @@ namespace SpriteForge.EditorTools
         public SFRuleTile[] rule_tiles;
     }
     [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
-    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; }
+    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; public int[] border; }
     [Serializable] internal class SFRule { public string[] sprites; public string output; public int[] neighbors; }
     [Serializable] internal class SFRuleTile { public string name; public string kind; public string @default; public SFRule[] rules; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFSprite[] sprites; public SFMeta meta; }
@@ -95,7 +99,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 6;
+        public override uint GetVersion() => 8;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -224,6 +228,9 @@ namespace SpriteForge.EditorTools
                 {
                     SpriteRect r = MakeRect(sp.name, sp.x, sp.y, sp.w, sp.h, texH, info, existing);
                     if (sp.pivot != null && sp.pivot.Length == 2) r.pivot = new Vector2(sp.pivot[0], sp.pivot[1]);
+                    // per-sprite 9-slice border, Unity order L, B, R, T (UI kit buttons, bars, frames, panels)
+                    if (sp.border != null && sp.border.Length == 4)
+                        r.border = new Vector4(sp.border[0], sp.border[1], sp.border[2], sp.border[3]);
                     rects.Add(r);
                 }
             }
@@ -356,11 +363,27 @@ namespace SpriteForge.EditorTools
                     else sm.AddState(stateName).motion = clip;
                 }
                 if (sm.defaultState == null && sm.states.Length > 0) sm.defaultState = sm.states[0].state;
-                EditorUtility.SetDirty(ctrl);
 
                 SFVfx vfx = info.doc.meta.vfx; // JsonUtility leaves empty strings when the block is missing
+                // phased magic (intro, loop, end): each "<element>_initial" flows into "<element>_loop" by itself,
+                // so a spell only needs Play("<element>_initial") and later the end clip
+                if (vfx != null && vfx.phased)
+                    foreach (ChildAnimatorState cs in sm.states)
+                    {
+                        if (!cs.state.name.EndsWith("_initial", StringComparison.Ordinal)) continue;
+                        string loopName = cs.state.name.Substring(0, cs.state.name.Length - "_initial".Length) + "_loop";
+                        AnimatorState loopState = sm.states.Select(x => x.state).FirstOrDefault(x => x.name == loopName);
+                        if (loopState == null || cs.state.transitions.Any(tr => tr.destinationState == loopState)) continue;
+                        AnimatorStateTransition tr2 = cs.state.AddTransition(loopState);
+                        tr2.hasExitTime = true;
+                        tr2.exitTime = 1f;
+                        tr2.duration = 0f;
+                        tr2.hasFixedDuration = true;
+                    }
+                EditorUtility.SetDirty(ctrl);
+
                 if (vfx != null && (!string.IsNullOrEmpty(vfx.blend) || !string.IsNullOrEmpty(vfx.layer)))
-                    SpriteForgeVfxPrefab.Build(info, animDir, ctrl, clips[0], sprites);
+                    SpriteForgeVfxPrefab.Build(info, animDir, ctrl, clips, sprites);
             }
             SFBackground bg = info.doc.meta.background;
             if (bg != null && !string.IsNullOrEmpty(bg.role) && string.IsNullOrEmpty(info.doc.meta.variant_of))
@@ -398,10 +421,15 @@ namespace SpriteForge.EditorTools
 
         internal static bool HasSortingLayer(string name) => SortingLayer.layers.Any(l => l.name == name);
 
-        internal static void Build(SFInfo info, string animDir, AnimatorController ctrl, AnimationClip firstClip,
+        internal static void Build(SFInfo info, string animDir, AnimatorController ctrl, List<AnimationClip> clips,
                                    Dictionary<string, Sprite> sprites)
         {
             SFVfx vfx = info.doc.meta.vfx;
+            AnimationClip firstClip = clips[0];
+            // magic sheets: one row (or one intro/loop/end set) per element; the prefab starts on the first element
+            string element = vfx.elements != null && vfx.elements.Length > 0 ? vfx.elements[0] : "";
+            string endPhase = string.IsNullOrEmpty(vfx.end_phase) ? "end" : vfx.end_phase;
+            AnimationClip endClip = clips.FirstOrDefault(c => c.name == $"{info.prefix}_{element}_{endPhase}");
             bool additive = vfx.blend == "additive";
             bool back = vfx.layer == "back";
             SFTag tag = info.doc.frameTags.FirstOrDefault(t => $"{info.prefix}_{t.name}" == firstClip.name)
@@ -429,7 +457,14 @@ namespace SpriteForge.EditorTools
                     var comp = go.AddComponent(player);
                     var so = new SerializedObject(comp);
                     so.FindProperty("duration").floatValue = firstClip.length;
-                    so.FindProperty("onEnd").enumValueIndex = tag.loop ? 2 : 0; // Loop : Destroy
+                    // a phased spell lives until End() is called; one-shots remove themselves when done
+                    so.FindProperty("onEnd").enumValueIndex = tag.loop || vfx.phased ? 2 : 0; // Loop : Destroy
+                    SerializedProperty p;
+                    if ((p = so.FindProperty("element")) != null) p.stringValue = element;
+                    if ((p = so.FindProperty("phased")) != null) p.boolValue = vfx.phased;
+                    if ((p = so.FindProperty("endPhase")) != null) p.stringValue = endPhase;
+                    if ((p = so.FindProperty("endDuration")) != null) p.floatValue = endClip != null ? endClip.length : 0.4f;
+                    if (vfx.phased && (p = so.FindProperty("randomFlipX")) != null) p.boolValue = false; // projectiles point right
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
                 string path = $"{animDir}/{info.prefix}_VFX.prefab";

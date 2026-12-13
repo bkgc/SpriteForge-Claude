@@ -179,7 +179,143 @@ Outputs for each export size `S` (16 × scale):
 
 `meta.rule_tiles[]`: `{"name", "kind": "floor" | "wall" | "blob", "default", "rules": [{"sprites": [...], "output": "single" | "random", "neighbors": [dx, dy, type, ...]}]}` with Unity's tilemap axes (y up) and `type` 1 = This, 2 = NotThis. Floors pick randomly among their variants; walls use the top row where nothing is above, the baseboard row where nothing is below, rows in between counted from the top and the plain face for anything taller; the border uses one rule per blob mask.
 
-## Image import
+## Scenery block
+
+A level kit from one spec: terrain autotiles in several themes, background versions, platforms, sky, skyline, facades, props, item icons, pickups and night versions. No `size` or `parts` needed; the palette defaults to `forge`.
+
+```jsonc
+{"name": "meadow", "palette": "forge", "scenery": {
+  "export_scales": [1, 2, 3],          // 16, 32 and 48 px
+  "outline": "ink",
+  "side": {"themes": ["spring", "winter", {"rust": {"base": "industrial", "cap": ["r0","w1","r2","r3"]}}],
+           "curves": true,              // also a rounded-corner set per theme
+           "platforms": true,           // platforms, pillars and a bridge
+           "background": [{"name": "bg", "darken": 0.45}, {"name": "violet", "darken": 0.4, "tint": "p2", "amount": 0.45}],
+           "far": true},                // seamless far-background tile per theme
+  "topdown": {"themes": ["dirt", "water", "plateau"], "curves": true, "ground": ["g1","g2","g3","g4"]},
+  "sky": {"ramp": ["b1","b2","a2","a3"], "night_ramp": ["ink","b0","p0","p1"], "height": 160},
+  "skyline": {"layers": 3, "width": 256, "height": 96, "ramp": ["p0","p1","m1"], "tint": "c3", "windows": "o1",
+              "pieces": 6},              // buildings drawn one by one, then assembled into each layer
+  "foreground": {"color": "ink", "width": 256, "height": 48},
+  "facades": ["brick", "glass"],        // or {"brick": {"wall": [...], "trim": [...], "awning": [...]}}
+  "props": ["pine", "barrel", {"kind": "lamp", "id": "lamp_tall"}, {"kind": "torch", "animate": false}],
+  "animate": true,                       // living props and skyline (default true)
+  "items": {"sword": ["iron", "gold"], "potion": ["red", "blue"]},
+  "pickups": ["coin", "gem"],
+  "night": {"darken": 0.42, "tint": "b0", "amount": 0.45},
+  "demo": true, "columns": 16
+}}
+```
+
+- Side theme fields: `cap` (surface ramp, 4 colours, or null for none), `body` (4 colours), `pattern` dirt | stone | bricks | panels | cracks | ice | sand | water | grass | flagstone, `deco` (specks on the cap), `glow` (vein colours that stay lit at night), `seed`. Top-down theme fields: `body`, `edge` path | water | cliff, `top` (plateau grass), `pattern`.
+- Props take colour overrides: `wood`, `leaves`, `stone`, `metal`, `glow`, `red`; `seed`; `animate: false` keeps one prop still.
+- Living props: pine, round_tree, palm, bush, flowers, grass_tuft and mushroom sway (base fixed), vine and chain swing, torch flickers, lamp buzzes (night, when it is lit) and traffic_light cycles green, amber, red. At night the nearer skyline layers get 4 frames with windows switching and antenna lights blinking.
+
+Outputs for each export size `S` (and again with `_night` after `S` when `night` is set):
+
+- `<name>_<S>_side_<theme>[_curves][_<bg>]_tileset.png` + `.json` and `<name>_<S>_top_<theme>[_curves]_tileset.png` + `.json`: 47-tile sets in the tileset format with `meta.rule_tiles` and `meta.scenery` (view, theme, curves, layer, lighting).
+- `<name>_<S>_atlas.png` + `.json`: platforms, pillars, bridge, ground tile, facades, props and every skyline building as its own piece (`skyline<i>_building<j>`, group `skyline`); sprites carry `group`, `set`, `part` / `kind` and `place`.
+- `<name>_<S>_items_atlas.png` + `.json`: one row per shape; sprites carry `shape` and `material`.
+- `<name>_<S>_prop_<id>_sheet.png` + `.json`: one looping clip per living prop (tag `sway`, `swing`, `flicker`, `buzz` or `signal`), with `meta.scenery` (kind, motion) and the prop's pivot in `meta.unity`.
+- `<name>_<S>_sky_sheet`, `_skyline<i>_sheet`, `_far_<theme>_sheet`, `_foreground_sheet` (+ a single still `_layer.png` each; a living skyline sheet has a looping `layer` clip) with `meta.background` (depth, role, seamless) for the parallax prefab; `<name>_<S>_skyline_composite.png`.
+- `<name>_<S>_pickups_sheet.png` + `.json`: one row per pickup, 8 looping frames.
+- `<name>_<S>_side_demo.png`, `<name>_<S>_top_demo.png`, `<name>_side_demo.gif` (the living side scene, by day and as `<name>_night_side_demo.gif`) and `<name>_preview.png`.
+
+## Actor block
+
+Animated characters, enemies and animals drawn by code. No `size` or `parts` needed; the palette defaults to `forge`. `actor` is one object or a list.
+
+```jsonc
+{"name": "party", "actor": [
+  {"name": "knight", "kind": "humanoid", "view": "side", "mirror": true,
+   "size": [40, 40],                       // cell, 16..96 px (side 40x40, top-down 32x32 by default)
+   "hair": "short",                        // short | long | spiky | bald | ponytail
+   "hat": "helmet", "plume": true,         // none | helmet | hood | wizard | band | horns
+   "weapon": "sword", "shield": true, "cape": true,  // none | sword | axe | spear | staff | dagger | bow | hammer
+   "element": "fire",                      // colour of casts and projectiles: fire ice poison arcane light shadow nature water blood electric
+   "colors": {"top": "c", "metal": "m", "cape": "r"},   // ramp letters, palette keys or #hex per slot
+   "actions": {"IDLE": 10, "RUN": 16, "ATTACK": 7, "HURT": 3,
+               "Finisher": {"frames": 10, "motion": "combo", "fps": 16}},
+   "slash": "vertical",                    // or horizontal (top-down default)
+   "shadow": "separate"},                  // separate | baked | none
+  {"name": "hero", "view": "topdown", "directions": 8, "naming": "action_Direction", "dir_names": "words"},
+  {"name": "Mushroom", "kind": "mushroom", "variant": 0,
+   "actions": {"Idle": 6, "Hit": 3, "Die": 10, "AttackWithStun": {"frames": 10, "motion": "attack_stun"}}},
+  {"name": "deer2", "kind": "animal", "species": "deer", "variant": 1}
+]}
+```
+
+- Humanoid motions: idle, walk, run, jump, attack, attack2, combo, cast, shoot, hurt, stun, dash, block, cheer, death, death_normal. Animal motions: idle, walk, run, attack, hurt, stun, death, special. Mushroom motions: idle, walk, run, attack, combo, hurt, stun, attack_stun, death. Aliases: hit, damage → hurt; die, dead → death; slash → attack; move → walk.
+- Colour slots: skin, hair, top, bottom, boots, metal, accent, wood, cape (humanoids); fur, belly, hoof, horn, beak, tusk, tip (animals); cap, spots, stem, feet, spore (mushroom).
+- Other keys: `portrait` (humanoids, default true), `gif` (default true), `outline` (palette key), `naming` Name-Action | action_Direction | name_action, `dir_names` words (Down, UpRight...) | compass (S, NE...).
+
+Outputs per actor:
+
+- `<actor>_sheet.png` + `.json`: one row per action (and per direction), `meta.actor` with directions, actions (frames, motion, label, loop) and `events` (`strike`, `spawn`, `hit`, `takeoff`, `ground`, `stun` frames), `meta.unity` with PPU and pivot.
+- `<actor>_shadow_sheet` (`layer_of`), `<actor>_flash_sheet` (`variant_of`), `<actor>_stunfx_sheet` (`overlay_for`) and, with cast or shoot, `<actor>_projectile_sheet` (fly, impact).
+- `strips/<actor>/…png` per action and direction, with `_Shadow` strips for jump, cheer and deaths; `grids/<actor>_<action>_grid.png` for multi-direction actors; `gifs/<actor>_<action>.gif`; `<actor>_portrait.png` and `_portrait_framed.png`.
+- `<name>_preview.png`: every actor and action on one checkerboard.
+
+## UI kit block
+
+A whole UI kit from one spec, drawn at 1x. No `size` or `parts` needed; the palette defaults to `forge`. Every section is on unless set to `false`; a list sets the section's items, an object its options.
+
+```jsonc
+{"name": "scifi_ui", "uikit": {
+  "materials": ["steel", "dark", "bronze"],      // steel dark bronze gold wood stone, a palette key or #hex
+  "colors": ["red", "yellow", "blue", "green"],  // red orange yellow green cyan blue purple white, a key or #hex
+  "outline": "ink",
+  "buttons": {"sizes": [[32, 12], [48, 16]], "states": ["normal", "hover", "pressed", "disabled"]},
+  "icon_buttons": ["left", "right", "up", "down", "plus", "minus", "close", "check", "play", "pause"],
+  "round_buttons": {"size": 14},
+  "toggles": {"size": [24, 12], "color": "green"},
+  "checkboxes": {"size": 10},
+  "bars": {"length": 48, "thickness": 7, "style": "slant", "levels": [100, 75, 50, 25, 0],
+           "segments": 0, "vertical": true, "material": "steel"},
+  "frames": {"sizes": [16, 24, 32], "colors": ["white", "cyan"], "corners": true},
+  "panels": {"size": 32},
+  "gems": {"size": 13, "arrows": ["none", "up"], "orbs": true},
+  "badges": ["shield", "crest", "wings", "crest_wings"],
+  "stars": {"size": 13}, "hearts": {"size": 11}, "leds": {"size": [7, 4]},
+  "spinners": {"list": ["segments", "petals", "dots"], "size": 24, "colors": ["white"]},
+  "reference_resolution": [480, 270], "columns": 256
+}}
+```
+
+Outputs:
+
+- `<name>_atlas.png` + `.json` (`meta.kind` `ui_kit`, `unity.ppu` 100): every piece as a named sprite `<name>_<piece>` with `group` and its material, colour, state or level. 9-slice pieces (buttons, bar frames and fills, glow frames, panels) carry `border` in Unity order (L, B, R, T) and `nine_slice` as (L, T, R, B).
+- `pieces/<name>_<piece>.png`: one PNG per piece, for engines without atlas import.
+- `<name>_toggle_<material>_sheet` (`turn_on`, `turn_off`) and `<name>_spinner_<style>_<color>_sheet` (`spin`, looping), with `meta.ui`.
+- `<name>_preview.png`: the atlas, stretched 9-slice tests and the spinner frames.
+
+## Magic block
+
+Spell effects recoloured per element, drawn at 1x. No `size` or `parts` needed.
+
+```jsonc
+{"name": "spells", "magic": {
+  "elements": ["fire", "arcane", "ice", "nature", "earth", "wind", "spirit", "blood", "void"],  // default; or "all"
+            // presets also include holy, lightning, poison; custom: {"name": "acid", "ramp": ["#102010", "#40a020", "#c0ff60"]}
+  "ppu": 32,          // Unity pixels per unit for every sheet
+  "gif": true,        // one GIF per effect with every element playing side by side
+  "effects": [
+    {"id": "nova", "style": "pinwheel", "size": 64, "frames": 17, "fps": 15, "seed": 7},
+    {"id": "flare", "style": "burst"},
+    {"id": "pillar", "style": "beam", "size": 48, "frames": 16, "elements": ["holy", "ice"]},
+    {"id": "vortex", "style": "vortex", "phases": {"initial": 3, "loop": 12, "end": 4}},
+    {"id": "portal", "style": "portal", "phases": {"initial": 3, "loop": 12, "end": 5}},
+    {"id": "bolt", "style": "projectile", "size": 32, "phases": {"initial": 2, "loop": 8, "impact": 7}}
+  ]
+}}
+```
+
+Outputs, per effect:
+
+- `<name>_<id>_sheet.png` + `.json`: square cells. One-shot styles have one row per element with a tag named by the element (no loop). Phased styles have three rows per element: `<element>_initial`, `<element>_loop` (loops) and `<element>_end` (`<element>_impact` for projectiles). `meta.vfx` holds `blend: additive`, `layer: front`, `phased`, `end_phase` and `elements`; `meta.unity` the PPU and the pivot (centre, or the ground line for beams).
+- `<name>_<id>.gif`: every element playing together on a dark background (intro, the loop twice and the end for phased styles).
+- `<name>_preview.png`: every sheet on a dark background (phased sheets show their first two elements).
+
 
 ```jsonc
 "image": {"path": "ref.png", "crop": [0, 0, 128, 128], "size": [24, 24], "origin": [4, 2],
@@ -190,7 +326,7 @@ Outputs for each export size `S` (16 × scale):
 
 ## VFX
 
-`"vfx"` marks an effect: lint runs the VFX checks (blend and layer set, no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in/slow-out, no anticipation on impacts, dissipation, seamless loops, hollow centre), `meta.vfx` goes into the JSON, and the Unity importer builds `<name>_VFX.prefab` (additive material, GroundFX/VFX sorting layer, `SpriteForgeVFX` player).
+`"vfx"` marks an effect: lint runs the VFX checks (blend and layer set, no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in/slow-out, no anticipation on impacts, dissipation, seamless loops, hollow centre), `meta.vfx` goes into the JSON, and the Unity importer builds `<name>_VFX.prefab` (additive material, GroundFX/VFX sorting layer, `SpriteForgeVFX` player). For spell packs recoloured per element, use the *Magic block* above.
 
 - `blend`: `additive` (light, fire, magic, sparks) or `normal` (smoke, dust, liquids). `layer`: `front` or `back`.
 - `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.

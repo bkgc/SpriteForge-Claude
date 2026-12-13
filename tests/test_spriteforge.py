@@ -13,6 +13,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -602,6 +603,587 @@ class TestInteriors(unittest.TestCase):
             self.assertTrue(all(set(r["sprites"]) <= names for r in rt["rules"]))
         finally:
             shutil.rmtree(tmp)
+
+
+class TestScenery(unittest.TestCase):
+    """Level scenery: terrain themes, curves, background versions, props, facades, items, pickups, day / night."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfscene
+        cls.ss = sfscene
+        cls.pal = sf.build_palette("forge")
+        cls.helpers = {"compose_blob_tile": sf.compose_blob_tile, "BLOB_MASKS": sf.BLOB_MASKS,
+                       "reduce_mask": sf.reduce_mask, "VERSION": sf.VERSION, "checkerboard": sf.checkerboard,
+                       "write_sheet": sf.write_sheet}
+
+    def c(self, k):
+        return sf.color(self.pal, k)
+
+    def test_body_patterns_repeat_every_tile(self):
+        ramp = [self.c(k) for k in ("s0", "s1", "s2", "s3")]
+        for pat in ("dirt", "stone", "bricks", "panels", "cracks", "ice", "sand", "water", "grass", "flagstone"):
+            with self.subTest(pattern=pat):
+                for T in (16, 32):  # 32: the far-background tile
+                    f = self.ss.body_fill(pat, ramp, T, 3, ramp)
+                    for y in range(T):
+                        for x in range(T):
+                            self.assertEqual(f(x, y), f(x + T, y))
+                            self.assertEqual(f(x, y), f(x, y + T))
+
+    def test_side_themes_build_47_tiles_with_a_solid_middle(self):
+        ol = self.c("ink")
+        masks = list(sf.BLOB_MASKS)
+        for name, th in self.ss.SIDE_THEMES.items():
+            for rr in (0, 4):
+                with self.subTest(theme=name, curves=rr):
+                    body = [self.c(k) for k in th["body"]]
+                    cap = [self.c(k) for k in th["cap"]] if th.get("cap") else None
+                    src = self.ss.build_source(16, rr, self.ss.body_fill(th["pattern"], body, 16),
+                                               self.ss.side_edge(16, cap, ol, body))
+                    self.assertEqual(src.size, (32, 48))
+                    full = sf.compose_blob_tile(src, 16, 255)
+                    self.assertEqual(full.getextrema()[3], (255, 255), "the inner tile is solid")
+                    lone = sf.compose_blob_tile(src, 16, 0)
+                    px = lone.load()
+                    top = next(y for y in range(16) if px[8, y][3])
+                    self.assertEqual(px[8, top], ol, "an exposed top edge is outlined")
+                    if rr:
+                        self.assertEqual(px[0, 0][3], 0, "curves cut the outer corner")
+                    self.assertEqual(len([sf.compose_blob_tile(src, 16, m) for m in masks]), 47)
+
+    def test_far_tile_and_sky_tile_seamlessly(self):
+        th = self.ss.SIDE_THEMES["dungeon"]
+        ft = self.ss.far_tile(32, th, self.c, 0.5, "p2")
+        self.assertEqual(ft.size, (32, 32))
+        self.assertEqual(ft.getextrema()[3], (255, 255), "a far tile is fully opaque")
+        sky = self.ss.sky_strip([self.c(k) for k in ("b0", "b2", "a3")], 64, 16)
+        self.assertEqual(sky.size, (16, 64))
+        self.assertEqual(sky.getpixel((0, 0)), self.c("b0"))
+        self.assertEqual(sky.getpixel((0, 63)), self.c("a3"))
+
+    def test_depth_tint_darkens_and_keeps_alpha(self):
+        img = Image.new("RGBA", (2, 1), (0, 0, 0, 0))
+        img.putpixel((0, 0), (200, 180, 160, 255))
+        out = self.ss.depth_tint(img, 0.5, self.c("p2"), 0.4)
+        self.assertEqual(out.getpixel((1, 0))[3], 0)
+        self.assertLess(sum(out.getpixel((0, 0))[:3]), sum(img.getpixel((0, 0))[:3]))
+        lit = (255, 220, 100, 255)
+        img.putpixel((1, 0), lit)
+        n = self.ss.night_version(img, lights={lit[:3]: lit})
+        self.assertEqual(n.getpixel((1, 0)), lit, "lights stay bright at night")
+
+    def test_props_fit_and_lights_only_at_night(self):
+        ol = self.c("ink")
+        for kind, (tw, th, _) in self.ss.SIDE_PROPS.items():
+            with self.subTest(kind=kind):
+                img, lit = self.ss.side_prop(kind, 16, self.c, ol)
+                self.assertEqual(img.size, (tw * 16, th * 16))
+                self.assertIsNotNone(img.getbbox())
+        _, lamp_day = self.ss.side_prop("lamp", 16, self.c, ol, night=False)
+        _, lamp_night = self.ss.side_prop("lamp", 16, self.c, ol, night=True)
+        self.assertIsNone(lamp_day.getbbox())
+        self.assertIsNotNone(lamp_night.getbbox())
+
+    def test_item_templates_and_tiers(self):
+        for shape, rows in self.ss.ITEM_SHAPES.items():
+            self.assertEqual(len(rows), 16, shape)
+            self.assertTrue(all(len(r) == 16 for r in rows), shape)
+        ol = self.c("ink")
+        a = self.ss.item_icon("sword", "iron", self.c, ol)
+        b = self.ss.item_icon("sword", "gold", self.c, ol)
+        self.assertEqual(a.getchannel("A").tobytes(), b.getchannel("A").tobytes(), "tiers share the shape")
+        self.assertNotEqual(a.tobytes(), b.tobytes(), "tiers differ in colour")
+
+    def test_coin_spins_and_loops(self):
+        fr = self.ss.coin_frames(8, self.c)
+        widths = [f.getbbox()[2] - f.getbbox()[0] for f in fr]
+        self.assertEqual(widths[0], max(widths))
+        self.assertEqual(widths[1], widths[7], "the spin is symmetric so the loop has no jump")
+        self.assertLess(min(widths), 4)
+
+    def test_render_day_night_sizes_and_rules(self):
+        spec = {"name": "t", "palette": "forge", "scenery": {
+            "export_scales": [1, 2], "side": {"themes": ["spring", {"mossy": {"base": "spring", "cap": ["e0", "e1", "e2", "e3"]}}],
+                                              "curves": True, "background": [{"name": "violet", "tint": "p2"}]},
+            "topdown": {"themes": ["water"]}, "facades": ["brick"], "props": ["lamp", "crate"],
+            "items": {"potion": ["red", "blue"]}, "pickups": ["coin"], "sky": {"ramp": ["b1", "a3"], "height": 32},
+            "skyline": {"layers": 2, "width": 64, "height": 32}, "night": True}}
+        tmp = tempfile.mkdtemp()
+        try:
+            path = os.path.join(tmp, "t.json")
+            json.dump(spec, open(path, "w"))
+            res = sf.render(path, os.path.join(tmp, "out"))
+            files = set(os.listdir(os.path.join(tmp, "out")))
+            day = [re.match(r"t_(\d+)_(.*)$", f) for f in files if "_night_" not in f]
+            day = [m for m in day if m]
+            self.assertGreater(len(day), 20)
+            for m in day:
+                self.assertIn(f"t_{m.group(1)}_night_{m.group(2)}", files, f"{m.group(0)} has a night version")
+            self.assertIn("t_32_side_mossy_curves_violet_tileset.png", files)
+            self.assertIn("t_16_top_water_tileset.png", files)
+            masks = list(sf.BLOB_MASKS)
+            dirs = {(dx, dy): bit for _, bit, (dx, dy) in self.ss.si.BLOB_DIRS}
+            for p in res["tilesets"]:
+                doc = json.load(open(p[:-4] + ".json", encoding="utf-8"))
+                pre = os.path.basename(p)[:-len("_tileset.png")]
+                rt = doc["meta"]["rule_tiles"][0]
+                self.assertEqual(rt["name"], pre)
+                for raw in (0, 5, 255, 91, 17):
+                    hits = [r for r in rt["rules"]
+                            if self.ss.si.rule_matches(r["neighbors"], lambda dx, dy: bool(raw & dirs[(dx, dy)]))]
+                    self.assertEqual(len(hits), 1)
+                    self.assertTrue(hits[0]["sprites"][0].endswith(f"_m{sf.reduce_mask(raw)}"))
+            items = json.load(open(os.path.join(tmp, "out", "t_32_night_items_atlas.json"), encoding="utf-8"))
+            self.assertEqual({s["name"] for s in items["sprites"]},
+                             {"t_32_night_item_potion_red", "t_32_night_item_potion_blue"})
+            atlas = json.load(open(os.path.join(tmp, "out", "t_16_atlas.json"), encoding="utf-8"))
+            lamp = next(s for s in atlas["sprites"] if s["name"] == "t_16_prop_lamp")
+            self.assertEqual((lamp["w"], lamp["h"], lamp["pivot"]), (16, 48, [0.5, 0.0]))
+            sky = json.load(open(os.path.join(tmp, "out", "t_32_sky_sheet.json"), encoding="utf-8"))
+            self.assertEqual(sky["meta"]["background"]["role"], "sky")
+            self.assertEqual(res["sizes"], [16, 32])
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_skyline_is_built_from_detailed_pieces(self):
+        body = [self.c(k) for k in ("p0", "p1", "p2")]
+        pieces = self.ss.skyline_pieces(5, 48, 0.8, 7, body)
+        self.assertEqual(len(pieces), 5)
+        for img, slots, _ in pieces:
+            self.assertIsNotNone(img.getbbox())
+            self.assertLessEqual(img.height, 48)
+            self.assertGreater(len({px for px in img.getdata() if px[3]}), 2, "a piece has more than one shade")
+        lit = self.c("o2")
+        frames = self.ss.skyline_layer(96, 48, 0.8, 7, body, windows=lit, lit=lit, pieces=pieces, frames=4)
+        self.assertEqual(len(frames), 4)
+        self.assertTrue(all(f.size == (96, 48) for f in frames))
+        self.assertNotEqual(frames[0].tobytes(), frames[1].tobytes(), "windows switch on and off")
+        self.assertEqual(frames[0].getchannel("A").tobytes(), frames[2].getchannel("A").tobytes(),
+                         "the silhouette stays put while lights change")
+        still = self.ss.skyline_layer(96, 48, 0.8, 7, body, pieces=pieces)
+        self.assertEqual(still.size, (96, 48))
+
+    def test_living_props_and_skyline_pieces_in_output(self):
+        spec = {"name": "t", "palette": "forge", "scenery": {
+            "side": {"themes": ["spring"]}, "props": ["pine", "lamp", "torch", "crate"],
+            "skyline": {"layers": 2, "width": 64, "height": 48, "pieces": 4}, "night": True}}
+        tmp = tempfile.mkdtemp()
+        try:
+            path = os.path.join(tmp, "t.json")
+            with open(path, "w") as f:
+                json.dump(spec, f)
+            out = os.path.join(tmp, "out")
+            sf.render(path, out)
+            files = set(os.listdir(out))
+            self.assertNotIn("t_16_prop_crate_sheet.json", files, "a crate has nothing to animate")
+            pine = json.load(open(os.path.join(out, "t_16_prop_pine_sheet.json"), encoding="utf-8"))
+            tag = pine["meta"]["frameTags"][0]
+            self.assertEqual((tag["name"], tag["loop"]), ("sway", True))
+            self.assertEqual(pine["meta"]["unity"]["pivot"], [0.5, 0.0])
+            sheet = Image.open(os.path.join(out, "t_16_prop_pine_sheet.png")).convert("RGBA")
+            w = pine["meta"]["cell"]["w"]
+            cells = [sheet.crop((i * w, 0, i * w + w, sheet.height)) for i in range(tag["to"] + 1)]
+            self.assertNotEqual(cells[0].tobytes(), cells[1].tobytes(), "the tree moves")
+            last = sheet.height - 1
+            self.assertEqual(cells[0].crop((0, last, w, last + 1)).tobytes(),
+                             cells[1].crop((0, last, w, last + 1)).tobytes(), "the base stays planted")
+            lamp = json.load(open(os.path.join(out, "t_16_night_prop_lamp_sheet.json"), encoding="utf-8"))
+            self.assertEqual(lamp["meta"]["scenery"]["motion"], "buzz")
+            near = json.load(open(os.path.join(out, "t_16_night_skyline2_sheet.json"), encoding="utf-8"))
+            self.assertGreater(near["meta"]["frameTags"][0]["to"], 0, "the near skyline lives at night")
+            self.assertIn("t_16_night_skyline2_layer.png", files, "a living layer keeps its still PNG")
+            atlas = json.load(open(os.path.join(out, "t_16_atlas.json"), encoding="utf-8"))
+            parts = [s for s in atlas["sprites"] if s.get("group") == "skyline"]
+            self.assertEqual(len(parts), 8, "4 buildings per layer, each its own piece")
+            self.assertTrue(all(s["w"] % 16 == 0 and s["h"] % 16 == 0 for s in parts))
+            gif = Image.open(os.path.join(out, "t_night_side_demo.gif"))
+            self.assertGreater(gif.n_frames, 4)
+            gif.close()
+            spec["scenery"]["animate"] = False
+            with open(path, "w") as f:
+                json.dump(spec, f)
+            out2 = os.path.join(tmp, "out2")
+            sf.render(path, out2)
+            files2 = set(os.listdir(out2))
+            self.assertFalse([f for f in files2 if "_prop_" in f], "animate false: still props only")
+            self.assertNotIn("t_side_demo.gif", files2)
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_scenery_spec_errors(self):
+        for bad in ({"side": {"themes": ["mars"]}}, {"items": {"sword": ["unobtainium"]}},
+                    {"items": {"spaceship": ["iron"]}}, {"props": ["ufo"]}, {"weather": True},
+                    {"sky": {"ramp": ["b1"]}}, {"facades": ["cheese"]}, {"export_scales": [0]}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sf.SpecError):
+                    sf.validate({"name": "x", "scenery": bad})
+        sf.validate({"name": "x", "scenery": {"items": {"sword": ["iron"]}}})
+
+
+class TestActor(unittest.TestCase):
+    """Procedural actors: humanoids in 1/4/8 directions, animals, the mushroom enemy, strips, grids and overlays."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfactor
+        cls.sa = sfactor
+        cls.tmp = tempfile.mkdtemp()
+        cls.pal = sf.build_palette("forge")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def col(self, k):
+        return sf.color(self.pal, k)
+
+    def run_spec(self, actor, name="t"):
+        d = tempfile.mkdtemp(dir=self.tmp)
+        path = os.path.join(d, "spec.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"name": name, "actor": actor}, f)
+        res = sf.render(path, os.path.join(d, "out"))
+        return res, os.path.join(d, "out")
+
+    def meta(self, path):
+        with open(path[:-4] + ".json", encoding="utf-8") as f:
+            return json.load(f)["meta"]
+
+    def size(self, path):
+        with Image.open(path) as im:
+            return im.size
+
+    def test_validation_names_the_problem(self):
+        bad = [({"kind": "dragon"}, "kind"),
+               ({"kind": "animal", "species": "cat"}, "species"),
+               ({"kind": "animal", "species": "deer", "variant": 9}, "variants"),
+               ({"view": "side", "directions": 8}, "directions"),
+               ({"kind": "animal", "species": "fox", "view": "topdown"}, "top-down"),
+               ({"weapon": "laser"}, "weapon"),
+               ({"actions": {"idle": 0}}, "frames"),
+               ({"actions": ["fly"]}, "motion"),
+               ({"naming": "whatever"}, "naming"),
+               ({"colors": {"top": "not-a-colour"}}, "colors.top"),
+               ({"wings": True}, "unknown key")]
+        for actor, word in bad:
+            with self.subTest(actor=actor):
+                with self.assertRaises(sf.SpecError) as cm:
+                    sf.validate({"name": "x", "actor": actor})
+                self.assertIn(word, str(cm.exception))
+        with self.assertRaises(sf.SpecError):
+            sf.validate({"name": "x", "actor": [{"name": "a"}, {"name": "a"}]})
+        sf.validate({"name": "x", "actor": {"view": "topdown", "directions": 4, "actions": {"Idle": 4, "hit": 3}}})
+
+    def test_action_frame_counts_and_loops_reach_the_sheet(self):
+        res, out = self.run_spec({"name": "solo", "weapon": "sword",
+                                  "actions": {"IDLE": 10, "RUN": 16, "ATTACK": 7, "HURT": 3}})
+        m = self.meta(res["actors"]["solo"]["sheet"])
+        tags = {t["name"]: t for t in m["frameTags"]}
+        for tag, n in (("IDLE", 10), ("RUN", 16), ("ATTACK", 7), ("HURT", 3)):
+            self.assertEqual(tags[tag]["to"] - tags[tag]["from"] + 1, n)
+        self.assertTrue(tags["IDLE"]["loop"] and tags["RUN"]["loop"])
+        self.assertFalse(tags["ATTACK"]["loop"] or tags["HURT"]["loop"])
+        self.assertEqual(m["actor"]["actions"]["ATTACK"]["motion"], "attack")
+        self.assertEqual(m["actor"]["events"]["ATTACK"][0]["name"], "strike", "attacks mark the hit frame")
+        for f in ("Solo-IDLE.png", "Solo-RUN.png", "Solo-ATTACK.png", "Solo-HURT.png"):
+            self.assertTrue(os.path.isfile(os.path.join(out, "strips", "solo", f)), f)
+        self.assertEqual(self.size(os.path.join(out, "strips", "solo", "Solo-RUN.png")), (40 * 16, 40))
+
+    def test_eight_directions_mirror_and_name_strips_by_direction(self):
+        res, out = self.run_spec({"name": "hero", "view": "topdown", "weapon": "sword",
+                                  "actions": {"Idle": 4, "Walk": 6, "Jump": 6}})
+        m = self.meta(res["actors"]["hero"]["sheet"])
+        names = {t["name"] for t in m["frameTags"]}
+        for d in ("Down", "DownRight", "Right", "UpRight", "Up", "UpLeft", "Left", "DownLeft"):
+            self.assertIn(f"Walk_{d}", names)
+            self.assertTrue(os.path.isfile(os.path.join(out, "strips", "hero", f"Walk_{d}.png")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "strips", "hero", "Jump_Down_Shadow.png")))
+        self.assertEqual(self.size(os.path.join(out, "grids", "hero_Walk_grid.png")), (32 * 6, 32 * 8),
+                         "one row per direction, one column per frame")
+        A = self.sa.resolve({"name": "hero", "view": "topdown", "weapon": "sword"}, {"name": "hero"}, self.col)
+        for i in range(4):
+            e, *_ = self.sa.render_frame(A, "E", "walk", i, 6)
+            w, *_ = self.sa.render_frame(A, "W", "walk", i, 6)
+            self.assertEqual(self.sa._mirror(e).tobytes(), w.tobytes(), "left is the mirrored right")
+            s, *_ = self.sa.render_frame(A, "S", "walk", i, 6)
+            n, *_ = self.sa.render_frame(A, "N", "walk", i, 6)
+            self.assertNotEqual(s.tobytes(), n.tobytes(), "front and back differ")
+
+    def test_layers_share_the_main_sheet_layout(self):
+        res, out = self.run_spec({"name": "mage", "hat": "wizard", "weapon": "staff", "element": "ice",
+                                  "actions": ["idle", "cast", "death"]})
+        files = res["actors"]["mage"]
+        for layer in ("shadow", "flash"):
+            self.assertEqual(self.size(files[layer]), self.size(files["sheet"]), layer)
+        self.assertEqual(self.meta(files["shadow"])["layer_of"], "mage")
+        self.assertEqual(self.meta(files["flash"])["variant_of"], "mage")
+        self.assertEqual(self.meta(files["stunfx"])["overlay_for"], "mage")
+        self.assertIn("projectile", files, "a caster gets its projectile sheet")
+        self.assertEqual(self.meta(files["projectile"])["cell"], {"w": 16, "h": 16})
+        self.assertEqual([t["name"] for t in self.meta(files["projectile"])["frameTags"]], ["fly", "impact"])
+        self.assertEqual(self.meta(files["sheet"])["actor"]["events"]["cast"][0]["name"], "spawn")
+        self.assertEqual([self.size(p) for p in files["portrait"]], [(48, 48), (52, 52)])
+        with Image.open(files["flash"]) as im:
+            flash = im.convert("RGBA")
+        colours = {c for _, c in flash.getcolors(1 << 16) if c[3]}
+        self.assertEqual(len(colours), 1, "the hit flash is one solid colour")
+
+    def test_death_ends_low_and_disintegrate_fades(self):
+        A = self.sa.resolve({"name": "k", "weapon": "sword"}, {"name": "k"}, self.col)
+        stand, *_ = self.sa.render_frame(A, "E", "idle", 0, 6)
+        last, *_ = self.sa.render_frame(A, "E", "death_normal", 7, 8)
+        self.assertGreater(last.getbbox()[1], stand.getbbox()[1] + 8, "the body lies on the ground")
+        first, *_ = self.sa.render_frame(A, "E", "death", 0, 10)
+        gone, *_ = self.sa.render_frame(A, "E", "death", 9, 10)
+        count = lambda im: sum(1 for a in im.getchannel("A").getdata() if a)  # noqa: E731
+        self.assertLess(count(gone), count(first) * 0.25, "disintegrate leaves little behind")
+
+    def test_every_species_and_the_mushroom_render_all_actions(self):
+        for sp, info in self.sa.SPECIES.items():
+            for v in range(len(info["variants"])):
+                with self.subTest(species=sp, variant=v):
+                    A = self.sa.resolve({"kind": "animal", "species": sp, "variant": v}, {"name": "x"}, self.col)
+                    for motion in self.sa.ANIMAL_MOTIONS:
+                        fr, *_ = self.sa.render_frame(A, "E", motion, 1, 4)
+                        self.assertEqual(fr.size, (A["W"], A["H"]))
+                        self.assertIsNotNone(fr.getbbox(), f"{sp} {motion} draws something")
+        A = self.sa.resolve({"kind": "mushroom"}, {"name": "m"}, self.col)
+        for motion in self.sa.MUSHROOM_MOTIONS:
+            fr, *_ = self.sa.render_frame(A, "E", motion, 2, 6)
+            self.assertIsNotNone(fr.getbbox(), motion)
+        res, out = self.run_spec({"kind": "mushroom", "name": "Mushroom",
+                                  "actions": {"Idle": 6, "Hit": 3, "Die": 8,
+                                              "AttackWithStun": {"frames": 10, "motion": "attack_stun"}}})
+        for f in ("Mushroom-Idle.png", "Mushroom-Hit.png", "Mushroom-Die.png", "Mushroom-AttackWithStun.png"):
+            self.assertTrue(os.path.isfile(os.path.join(out, "strips", "Mushroom", f)), f)
+
+    def test_frames_are_deterministic_and_outlined(self):
+        A = self.sa.resolve({"name": "k", "hat": "helmet", "weapon": "axe", "shield": True},
+                            {"name": "k"}, self.col)
+        a, *_ = self.sa.render_frame(A, "E", "run", 3, 8)
+        b, *_ = self.sa.render_frame(A, "E", "run", 3, 8)
+        self.assertEqual(a.tobytes(), b.tobytes())
+        px = a.load()
+        x0, y0, x1, y1 = a.getbbox()
+        top = next(px[x, y0] for x in range(x0, x1) if px[x, y0][3])
+        self.assertEqual(top, A["outline"], "the silhouette's top edge is the outline colour")
+
+
+class TestUIKit(unittest.TestCase):
+    """UI kit generator: states, toggles, bars, 9-slice frames, badges, spinners, atlas borders."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfui
+        cls.su = sfui
+        cls.tmp = tempfile.mkdtemp()
+        pal = sf.build_palette("forge")
+        cls.col = staticmethod(lambda k: sf.color(pal, k))
+        cls.res = sf.render(os.path.join(SKILL, "examples", "uikit_scifi.json"), os.path.join(cls.tmp, "out"))
+        with open(cls.res["atlas"][:-4] + ".json", encoding="utf-8") as f:
+            cls.doc = json.load(f)
+        cls.sprites = {sp["name"]: sp for sp in cls.doc["sprites"]}
+        with Image.open(cls.res["atlas"]) as im:
+            cls.atlas = im.convert("RGBA")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def crop(self, nm):
+        sp = self.sprites["scifi_ui_" + nm]
+        return self.atlas.crop((sp["x"], sp["y"], sp["x"] + sp["w"], sp["y"] + sp["h"]))
+
+    def test_validation_names_the_problem(self):
+        for bad, word in (({"wat": 1}, "unknown key"), ({"materials": ["plasma"]}, "materials"),
+                          ({"bars": {"style": "round"}}, "slant"), ({"spinners": ["wheel"]}, "spinners"),
+                          ({"icon_buttons": ["home"]}, "icon_buttons"), ({"buttons": {"sizes": [[8, 4]]}}, "sizes"),
+                          ({"badges": ["star"]}, "badges")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sf.SpecError) as cm:
+                    sf.validate({"name": "x", "uikit": bad})
+                self.assertIn(word, str(cm.exception))
+        sf.validate({"name": "x", "uikit": {}})
+        sf.validate({"name": "x", "uikit": {"colors": ["#ff8800", "c2"], "bars": False}})
+
+    def test_atlas_pieces_do_not_overlap_and_are_saved(self):
+        boxes = [(sp["x"], sp["y"], sp["x"] + sp["w"], sp["y"] + sp["h"]) for sp in self.doc["sprites"]]
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                self.assertFalse(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3], (a, b))
+        self.assertEqual(self.doc["meta"]["kind"], "ui_kit")
+        self.assertEqual(self.doc["meta"]["unity"]["ppu"], 100, "UI sprites use PPU 100: one texel per UI pixel")
+        out = self.res["out_dir"]
+        for sp in self.doc["sprites"][:20]:
+            self.assertTrue(os.path.isfile(os.path.join(out, "pieces", sp["name"] + ".png")))
+
+    def test_button_states_differ_and_pressed_sinks(self):
+        imgs = {st: self.crop(f"button_steel_48x16_{st}") for st in ("normal", "hover", "pressed", "disabled")}
+        sigs = {st: im.tobytes() for st, im in imgs.items()}
+        self.assertEqual(len(set(sigs.values())), 4, "each state looks different")
+        self.assertEqual(imgs["pressed"].getbbox()[1], 2, "the pressed face drops by the lip height")
+        self.assertEqual(imgs["normal"].getbbox()[1], 0)
+        sp = self.sprites["scifi_ui_button_steel_48x16_normal"]
+        L, B, R, T = sp["border"]
+        self.assertEqual(sp["nine_slice"], [L, T, R, B])
+        self.assertTrue(L + R < sp["w"] and B + T < sp["h"], "a 9-slice border leaves a centre to stretch")
+
+    def test_nine_slice_stretch_keeps_corners(self):
+        im = self.crop("frame_cyan_24")
+        b = self.sprites["scifi_ui_frame_cyan_24"]["border"]
+        big = self.su.nine_slice_stretch(im, b, 80, 50)
+        self.assertEqual(big.crop((0, 0, 5, 5)).tobytes(), im.crop((0, 0, 5, 5)).tobytes())
+        self.assertEqual(big.crop((75, 45, 80, 50)).tobytes(), im.crop((19, 19, 24, 24)).tobytes())
+        self.assertEqual(im.getpixel((12, 12))[3], 0, "glow frames are hollow")
+
+    def test_bar_levels_fill_in_order(self):
+        def lit(nm):
+            frame = self.crop("bar_h_frame").tobytes()
+            im = self.crop(nm)
+            return sum(1 for a, b in zip(im.tobytes()[::4], frame[::4]) if a != b)
+        counts = [lit(f"bar_h_red_{lv}") for lv in (100, 75, 50, 25, 0)]
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertEqual(counts[-1], 0, "an empty bar is the frame alone")
+        self.assertGreater(counts[0], 0)
+
+    def test_toggles_and_spinners_animate(self):
+        sheets = {os.path.basename(p): p for p in self.res["sheets"]}
+        self.assertIn("scifi_ui_toggle_steel_sheet.png", sheets)
+        with open(sheets["scifi_ui_toggle_steel_sheet.png"][:-4] + ".json", encoding="utf-8") as f:
+            tags = {t["name"]: t for t in json.load(f)["meta"]["frameTags"]}
+        self.assertFalse(tags["turn_on"]["loop"] or tags["turn_off"]["loop"])
+        self.assertNotEqual(self.crop("toggle_steel_off").tobytes(), self.crop("toggle_steel_on").tobytes())
+        for style in self.su.SPINNERS:
+            fr = self.su.spinner_frames(style, 24, [self.col(k) for k in self.su.COLORS["white"]], self.col("ink"))
+            self.assertEqual(len({f.tobytes() for f in fr}), len(fr), f"{style}: every frame differs")
+            self.assertEqual(len(fr), 12 if style == "dots" else 8)
+
+    def test_badges_gems_and_icons_are_outlined(self):
+        ink = self.col("ink")
+        for nm in ("badge_shield_red", "badge_crest_blue", "badge_wings_green", "badge_crest_wings_yellow",
+                   "gem_blue_up", "orb_green", "star_full", "heart_half", "round_red_normal", "icon_dark_close_normal"):
+            with self.subTest(piece=nm):
+                im = self.crop(nm)
+                px = im.load()
+                x0, y0, x1, y1 = im.getbbox()
+                top = next(px[x, y0] for x in range(x0, x1) if px[x, y0][3])
+                self.assertEqual(top, ink, "the top edge is the outline colour")
+
+
+class TestMagic(unittest.TestCase):
+    """Magic VFX generator: element rows, build/peak/dissipate, phased spells, Unity metadata."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfmagic
+        cls.sm = sfmagic
+        cls.tmp = tempfile.mkdtemp()
+        cls.res = sf.render(os.path.join(SKILL, "examples", "magic_spells.json"), os.path.join(cls.tmp, "out"))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def doc(self, eid):
+        with open(self.res["effects"][eid]["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            return json.load(f)
+
+    def frames(self, eid, tag):
+        d = self.doc(eid)
+        t = next(x for x in d["meta"]["frameTags"] if x["name"] == tag)
+        with Image.open(self.res["effects"][eid]["sheet"]) as im:
+            im = im.convert("RGBA")
+            return [im.crop((f["frame"]["x"], f["frame"]["y"], f["frame"]["x"] + f["frame"]["w"],
+                             f["frame"]["y"] + f["frame"]["h"])) for f in d["frames"][t["from"]:t["to"] + 1]]
+
+    @staticmethod
+    def lit(im):
+        return sum(1 for a in im.getchannel("A").getdata() if a)
+
+    def test_validation_names_the_problem(self):
+        base = {"effects": [{"style": "pinwheel"}]}
+        for bad, word in (({"effects": [{"style": "laser"}]}, "style"), (dict(base, elements=["plasma"]), "plasma"),
+                          ({"effects": [{"style": "vortex", "frames": 12}]}, "phases"),
+                          ({"effects": [{"style": "pinwheel", "phases": {"loop": 8}}]}, "one-shot"),
+                          ({"effects": [{"style": "projectile", "phases": {"loop": 2}}]}, "loop"),
+                          ({"effects": [{"style": "beam"}, {"style": "beam"}]}, "unique"),
+                          (dict(base, elements=[{"name": "acid", "ramp": ["#000"]}]), "ramp"),
+                          (dict(base, wat=1), "unknown key")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sf.SpecError) as cm:
+                    sf.validate({"name": "m", "magic": bad})
+                self.assertIn(word, str(cm.exception))
+
+    def test_one_row_and_one_clip_per_element(self):
+        d = self.doc("nova")
+        tags = d["meta"]["frameTags"]
+        self.assertEqual([t["name"] for t in tags], self.sm.DEFAULT_ELEMENTS)
+        self.assertEqual([t["row"] for t in tags], list(range(9)))
+        self.assertTrue(all(t["to"] - t["from"] + 1 == 17 and not t["loop"] for t in tags))
+        self.assertEqual(d["meta"]["cell"], {"w": 64, "h": 64})
+        self.assertEqual(d["meta"]["vfx"]["blend"], "additive")
+        self.assertFalse(d["meta"]["vfx"]["phased"])
+
+    def test_every_element_shares_the_silhouette(self):
+        rows = {el: self.frames("flare", el)[8] for el in ("fire", "ice", "void")}
+        masks = {el: list(im.getchannel("A").getdata()) for el, im in rows.items()}
+        self.assertEqual(masks["fire"], masks["ice"])
+        self.assertEqual(masks["fire"], masks["void"])
+        self.assertNotEqual(rows["fire"].getpixel((32, 32)), rows["ice"].getpixel((32, 32)))
+
+    def test_build_peak_dissipate(self):
+        for eid in ("nova", "flare", "pillar"):
+            with self.subTest(effect=eid):
+                el = self.doc(eid)["meta"]["frameTags"][0]["name"]
+                counts = [self.lit(f) for f in self.frames(eid, el)]
+                peak = counts.index(max(counts))
+                self.assertTrue(0 < peak < len(counts) - 1, counts)
+                self.assertLess(counts[-1], max(counts) / 2, counts)
+
+    def test_white_hot_core_at_peak(self):
+        hot = tuple(int(self.sm.ELEMENTS["fire"][-1][i:i + 2], 16) for i in (1, 3, 5)) + (255,)
+        peak = self.frames("nova", "fire")[9]
+        self.assertIn(hot, set(peak.getdata()))
+
+    def test_phased_tags_and_only_the_loop_loops(self):
+        for eid, end in (("vortex", "end"), ("portal", "end"), ("bolt", "impact")):
+            with self.subTest(effect=eid):
+                d = self.doc(eid)
+                m = d["meta"]["vfx"]
+                self.assertTrue(m["phased"])
+                self.assertEqual(m["end_phase"], end)
+                first = m["elements"][0]
+                tags = {t["name"]: t for t in d["meta"]["frameTags"]}
+                self.assertEqual(len(tags), 3 * len(m["elements"]))
+                for ph in ("initial", "loop", end):
+                    self.assertIn(f"{first}_{ph}", tags)
+                self.assertTrue(tags[f"{first}_loop"]["loop"])
+                self.assertFalse(tags[f"{first}_initial"]["loop"] or tags[f"{first}_{end}"]["loop"])
+        self.assertEqual(self.doc("bolt")["meta"]["vfx"]["elements"][0], "holy")
+
+    def test_ring_loop_comes_back_to_the_first_frame(self):
+        ramp = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) + (255,) for c in self.sm.ELEMENTS["ice"]]
+        a = self.sm.colorize(self.sm._ring_frame(64, 0.0, 1.0, 1.0), ramp)
+        b = self.sm.colorize(self.sm._ring_frame(64, 2 * math.pi, 1.0, 1.0), ramp)
+        diff = sum(1 for p, q in zip(a.getdata(), b.getdata()) if p != q)
+        self.assertLess(diff, 64 * 64 * 0.01)
+
+    def test_unity_pivots_and_custom_elements(self):
+        self.assertEqual(self.doc("nova")["meta"]["unity"]["pivot"], [0.5, 0.5])
+        self.assertLess(self.doc("pillar")["meta"]["unity"]["pivot"][1], 0.2)  # beams stand on the ground
+        out = os.path.join(self.tmp, "custom")
+        os.makedirs(out)
+        p = os.path.join(out, "acid.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"name": "acid", "magic": {"gif": False, "elements": [
+                {"name": "acid", "ramp": ["#102010", "#40a020", "#c0ff60"]}, "lightning"],
+                "effects": [{"style": "beam", "frames": 8, "size": 32}]}}, f)
+        res = sf.render(p, out)
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            tags = [t["name"] for t in json.load(f)["meta"]["frameTags"]]
+        self.assertEqual(tags, ["acid", "lightning"])
+        self.assertFalse(res["gifs"])
 
 
 class TestGolden(unittest.TestCase):
