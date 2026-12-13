@@ -12,6 +12,8 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 
 ![Interior room builder: walls, floors, room border autotile and furniture, exported at 16, 32 and 48 px](samples/interior_home.png)
 
+![Scenery kit: terrain themes, background layers, platforms, props and items, by day and by night](samples/scenery_kit.png)
+
 ![VFX: explosion, fire loop, slash, hit spark and dust](samples/vfx_overview.png)
 
 ![Chibi characters built with the kit](samples/kit_lineup.png)
@@ -38,6 +40,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Backgrounds that never fight the gameplay**: seamless parallax layers (`ridge`, `scatter`) with atmospheric haze, slow ambient loops (breeze, water, twinkling stars) and lint for contrast, saturation, seams and busy textures across the whole scene. Unity gets a pixel-snapped parallax prefab per layer, a UV-scroll shader and a Pixel Perfect Camera setup.
 - **Autotile tilesets**: 47-tile blob sets from a small RPG Maker A2-style drawing, with a lookup table, a demo-map preview and a Unity Rule Tile.
 - **Interior room builder**: walls with trims and baseboards, seamless floors, a room-border autotile and 28 kinds of furniture from one `interior` spec, designed on a 16 px grid and exported at 16, 32 and 48 px with an autotiled demo room. Unity gets named sprites with bottom pivots and Rule Tiles for every floor, wall and border.
+- **Scenery kits**: platformer terrain in nine themes (seasons, lava, ice, desert, dungeon, industrial) from one layout, with rounded-corner versions, tinted background layers and a far tile; platforms and bridges; top-down terrain with water and cliffs; sky, skyline parallax layers built from separate buildings and modular facades; 27 props, with trees, lights and signals that move; item icons in material tiers; coin and gem loops; and a night version of everything.
 - **Image import**: turn a reference picture (yours or AI-generated) into palette pixel art and animate it.
 - **Unity importer**: drop the output into `Assets/` and get sliced sprites, 9-slice borders, pivots, AnimationClips and an Animator Controller automatically.
 - **Engine-ready output**: spritesheet PNG + JSON (Aseprite-style frame tags), one PNG per UI state or icon, GIF previews and optional frames; Godot margins included.
@@ -147,6 +150,7 @@ plugins/sprite-forge/
     SKILL.md                             instructions Claude follows
     scripts/spriteforge.py               the renderer
     scripts/sfinterior.py                interior room builder (walls, floors, border autotile, furniture)
+    scripts/sfscene.py                   scenery kits (terrain themes, backgrounds, facades, props, items, night)
     references/spec-format.md            spec reference
     examples/                            example specs (also usable as templates)
     unity/SpriteForgeImporter.cs         Unity importer + UI editor tools

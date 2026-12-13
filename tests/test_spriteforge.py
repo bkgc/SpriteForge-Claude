@@ -13,6 +13,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -602,6 +603,222 @@ class TestInteriors(unittest.TestCase):
             self.assertTrue(all(set(r["sprites"]) <= names for r in rt["rules"]))
         finally:
             shutil.rmtree(tmp)
+
+
+class TestScenery(unittest.TestCase):
+    """Level scenery: terrain themes, curves, background versions, props, facades, items, pickups, day / night."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfscene
+        cls.ss = sfscene
+        cls.pal = sf.build_palette("forge")
+        cls.helpers = {"compose_blob_tile": sf.compose_blob_tile, "BLOB_MASKS": sf.BLOB_MASKS,
+                       "reduce_mask": sf.reduce_mask, "VERSION": sf.VERSION, "checkerboard": sf.checkerboard,
+                       "write_sheet": sf.write_sheet}
+
+    def c(self, k):
+        return sf.color(self.pal, k)
+
+    def test_body_patterns_repeat_every_tile(self):
+        ramp = [self.c(k) for k in ("s0", "s1", "s2", "s3")]
+        for pat in ("dirt", "stone", "bricks", "panels", "cracks", "ice", "sand", "water", "grass", "flagstone"):
+            with self.subTest(pattern=pat):
+                for T in (16, 32):  # 32: the far-background tile
+                    f = self.ss.body_fill(pat, ramp, T, 3, ramp)
+                    for y in range(T):
+                        for x in range(T):
+                            self.assertEqual(f(x, y), f(x + T, y))
+                            self.assertEqual(f(x, y), f(x, y + T))
+
+    def test_side_themes_build_47_tiles_with_a_solid_middle(self):
+        ol = self.c("ink")
+        masks = list(sf.BLOB_MASKS)
+        for name, th in self.ss.SIDE_THEMES.items():
+            for rr in (0, 4):
+                with self.subTest(theme=name, curves=rr):
+                    body = [self.c(k) for k in th["body"]]
+                    cap = [self.c(k) for k in th["cap"]] if th.get("cap") else None
+                    src = self.ss.build_source(16, rr, self.ss.body_fill(th["pattern"], body, 16),
+                                               self.ss.side_edge(16, cap, ol, body))
+                    self.assertEqual(src.size, (32, 48))
+                    full = sf.compose_blob_tile(src, 16, 255)
+                    self.assertEqual(full.getextrema()[3], (255, 255), "the inner tile is solid")
+                    lone = sf.compose_blob_tile(src, 16, 0)
+                    px = lone.load()
+                    top = next(y for y in range(16) if px[8, y][3])
+                    self.assertEqual(px[8, top], ol, "an exposed top edge is outlined")
+                    if rr:
+                        self.assertEqual(px[0, 0][3], 0, "curves cut the outer corner")
+                    self.assertEqual(len([sf.compose_blob_tile(src, 16, m) for m in masks]), 47)
+
+    def test_far_tile_and_sky_tile_seamlessly(self):
+        th = self.ss.SIDE_THEMES["dungeon"]
+        ft = self.ss.far_tile(32, th, self.c, 0.5, "p2")
+        self.assertEqual(ft.size, (32, 32))
+        self.assertEqual(ft.getextrema()[3], (255, 255), "a far tile is fully opaque")
+        sky = self.ss.sky_strip([self.c(k) for k in ("b0", "b2", "a3")], 64, 16)
+        self.assertEqual(sky.size, (16, 64))
+        self.assertEqual(sky.getpixel((0, 0)), self.c("b0"))
+        self.assertEqual(sky.getpixel((0, 63)), self.c("a3"))
+
+    def test_depth_tint_darkens_and_keeps_alpha(self):
+        img = Image.new("RGBA", (2, 1), (0, 0, 0, 0))
+        img.putpixel((0, 0), (200, 180, 160, 255))
+        out = self.ss.depth_tint(img, 0.5, self.c("p2"), 0.4)
+        self.assertEqual(out.getpixel((1, 0))[3], 0)
+        self.assertLess(sum(out.getpixel((0, 0))[:3]), sum(img.getpixel((0, 0))[:3]))
+        lit = (255, 220, 100, 255)
+        img.putpixel((1, 0), lit)
+        n = self.ss.night_version(img, lights={lit[:3]: lit})
+        self.assertEqual(n.getpixel((1, 0)), lit, "lights stay bright at night")
+
+    def test_props_fit_and_lights_only_at_night(self):
+        ol = self.c("ink")
+        for kind, (tw, th, _) in self.ss.SIDE_PROPS.items():
+            with self.subTest(kind=kind):
+                img, lit = self.ss.side_prop(kind, 16, self.c, ol)
+                self.assertEqual(img.size, (tw * 16, th * 16))
+                self.assertIsNotNone(img.getbbox())
+        _, lamp_day = self.ss.side_prop("lamp", 16, self.c, ol, night=False)
+        _, lamp_night = self.ss.side_prop("lamp", 16, self.c, ol, night=True)
+        self.assertIsNone(lamp_day.getbbox())
+        self.assertIsNotNone(lamp_night.getbbox())
+
+    def test_item_templates_and_tiers(self):
+        for shape, rows in self.ss.ITEM_SHAPES.items():
+            self.assertEqual(len(rows), 16, shape)
+            self.assertTrue(all(len(r) == 16 for r in rows), shape)
+        ol = self.c("ink")
+        a = self.ss.item_icon("sword", "iron", self.c, ol)
+        b = self.ss.item_icon("sword", "gold", self.c, ol)
+        self.assertEqual(a.getchannel("A").tobytes(), b.getchannel("A").tobytes(), "tiers share the shape")
+        self.assertNotEqual(a.tobytes(), b.tobytes(), "tiers differ in colour")
+
+    def test_coin_spins_and_loops(self):
+        fr = self.ss.coin_frames(8, self.c)
+        widths = [f.getbbox()[2] - f.getbbox()[0] for f in fr]
+        self.assertEqual(widths[0], max(widths))
+        self.assertEqual(widths[1], widths[7], "the spin is symmetric so the loop has no jump")
+        self.assertLess(min(widths), 4)
+
+    def test_render_day_night_sizes_and_rules(self):
+        spec = {"name": "t", "palette": "forge", "scenery": {
+            "export_scales": [1, 2], "side": {"themes": ["spring", {"mossy": {"base": "spring", "cap": ["e0", "e1", "e2", "e3"]}}],
+                                              "curves": True, "background": [{"name": "violet", "tint": "p2"}]},
+            "topdown": {"themes": ["water"]}, "facades": ["brick"], "props": ["lamp", "crate"],
+            "items": {"potion": ["red", "blue"]}, "pickups": ["coin"], "sky": {"ramp": ["b1", "a3"], "height": 32},
+            "skyline": {"layers": 2, "width": 64, "height": 32}, "night": True}}
+        tmp = tempfile.mkdtemp()
+        try:
+            path = os.path.join(tmp, "t.json")
+            json.dump(spec, open(path, "w"))
+            res = sf.render(path, os.path.join(tmp, "out"))
+            files = set(os.listdir(os.path.join(tmp, "out")))
+            day = [re.match(r"t_(\d+)_(.*)$", f) for f in files if "_night_" not in f]
+            day = [m for m in day if m]
+            self.assertGreater(len(day), 20)
+            for m in day:
+                self.assertIn(f"t_{m.group(1)}_night_{m.group(2)}", files, f"{m.group(0)} has a night version")
+            self.assertIn("t_32_side_mossy_curves_violet_tileset.png", files)
+            self.assertIn("t_16_top_water_tileset.png", files)
+            masks = list(sf.BLOB_MASKS)
+            dirs = {(dx, dy): bit for _, bit, (dx, dy) in self.ss.si.BLOB_DIRS}
+            for p in res["tilesets"]:
+                doc = json.load(open(p[:-4] + ".json", encoding="utf-8"))
+                pre = os.path.basename(p)[:-len("_tileset.png")]
+                rt = doc["meta"]["rule_tiles"][0]
+                self.assertEqual(rt["name"], pre)
+                for raw in (0, 5, 255, 91, 17):
+                    hits = [r for r in rt["rules"]
+                            if self.ss.si.rule_matches(r["neighbors"], lambda dx, dy: bool(raw & dirs[(dx, dy)]))]
+                    self.assertEqual(len(hits), 1)
+                    self.assertTrue(hits[0]["sprites"][0].endswith(f"_m{sf.reduce_mask(raw)}"))
+            items = json.load(open(os.path.join(tmp, "out", "t_32_night_items_atlas.json"), encoding="utf-8"))
+            self.assertEqual({s["name"] for s in items["sprites"]},
+                             {"t_32_night_item_potion_red", "t_32_night_item_potion_blue"})
+            atlas = json.load(open(os.path.join(tmp, "out", "t_16_atlas.json"), encoding="utf-8"))
+            lamp = next(s for s in atlas["sprites"] if s["name"] == "t_16_prop_lamp")
+            self.assertEqual((lamp["w"], lamp["h"], lamp["pivot"]), (16, 48, [0.5, 0.0]))
+            sky = json.load(open(os.path.join(tmp, "out", "t_32_sky_sheet.json"), encoding="utf-8"))
+            self.assertEqual(sky["meta"]["background"]["role"], "sky")
+            self.assertEqual(res["sizes"], [16, 32])
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_skyline_is_built_from_detailed_pieces(self):
+        body = [self.c(k) for k in ("p0", "p1", "p2")]
+        pieces = self.ss.skyline_pieces(5, 48, 0.8, 7, body)
+        self.assertEqual(len(pieces), 5)
+        for img, slots, _ in pieces:
+            self.assertIsNotNone(img.getbbox())
+            self.assertLessEqual(img.height, 48)
+            self.assertGreater(len({px for px in img.getdata() if px[3]}), 2, "a piece has more than one shade")
+        lit = self.c("o2")
+        frames = self.ss.skyline_layer(96, 48, 0.8, 7, body, windows=lit, lit=lit, pieces=pieces, frames=4)
+        self.assertEqual(len(frames), 4)
+        self.assertTrue(all(f.size == (96, 48) for f in frames))
+        self.assertNotEqual(frames[0].tobytes(), frames[1].tobytes(), "windows switch on and off")
+        self.assertEqual(frames[0].getchannel("A").tobytes(), frames[2].getchannel("A").tobytes(),
+                         "the silhouette stays put while lights change")
+        still = self.ss.skyline_layer(96, 48, 0.8, 7, body, pieces=pieces)
+        self.assertEqual(still.size, (96, 48))
+
+    def test_living_props_and_skyline_pieces_in_output(self):
+        spec = {"name": "t", "palette": "forge", "scenery": {
+            "side": {"themes": ["spring"]}, "props": ["pine", "lamp", "torch", "crate"],
+            "skyline": {"layers": 2, "width": 64, "height": 48, "pieces": 4}, "night": True}}
+        tmp = tempfile.mkdtemp()
+        try:
+            path = os.path.join(tmp, "t.json")
+            with open(path, "w") as f:
+                json.dump(spec, f)
+            out = os.path.join(tmp, "out")
+            sf.render(path, out)
+            files = set(os.listdir(out))
+            self.assertNotIn("t_16_prop_crate_sheet.json", files, "a crate has nothing to animate")
+            pine = json.load(open(os.path.join(out, "t_16_prop_pine_sheet.json"), encoding="utf-8"))
+            tag = pine["meta"]["frameTags"][0]
+            self.assertEqual((tag["name"], tag["loop"]), ("sway", True))
+            self.assertEqual(pine["meta"]["unity"]["pivot"], [0.5, 0.0])
+            sheet = Image.open(os.path.join(out, "t_16_prop_pine_sheet.png")).convert("RGBA")
+            w = pine["meta"]["cell"]["w"]
+            cells = [sheet.crop((i * w, 0, i * w + w, sheet.height)) for i in range(tag["to"] + 1)]
+            self.assertNotEqual(cells[0].tobytes(), cells[1].tobytes(), "the tree moves")
+            last = sheet.height - 1
+            self.assertEqual(cells[0].crop((0, last, w, last + 1)).tobytes(),
+                             cells[1].crop((0, last, w, last + 1)).tobytes(), "the base stays planted")
+            lamp = json.load(open(os.path.join(out, "t_16_night_prop_lamp_sheet.json"), encoding="utf-8"))
+            self.assertEqual(lamp["meta"]["scenery"]["motion"], "buzz")
+            near = json.load(open(os.path.join(out, "t_16_night_skyline2_sheet.json"), encoding="utf-8"))
+            self.assertGreater(near["meta"]["frameTags"][0]["to"], 0, "the near skyline lives at night")
+            self.assertIn("t_16_night_skyline2_layer.png", files, "a living layer keeps its still PNG")
+            atlas = json.load(open(os.path.join(out, "t_16_atlas.json"), encoding="utf-8"))
+            parts = [s for s in atlas["sprites"] if s.get("group") == "skyline"]
+            self.assertEqual(len(parts), 8, "4 buildings per layer, each its own piece")
+            self.assertTrue(all(s["w"] % 16 == 0 and s["h"] % 16 == 0 for s in parts))
+            gif = Image.open(os.path.join(out, "t_night_side_demo.gif"))
+            self.assertGreater(gif.n_frames, 4)
+            gif.close()
+            spec["scenery"]["animate"] = False
+            with open(path, "w") as f:
+                json.dump(spec, f)
+            out2 = os.path.join(tmp, "out2")
+            sf.render(path, out2)
+            files2 = set(os.listdir(out2))
+            self.assertFalse([f for f in files2 if "_prop_" in f], "animate false: still props only")
+            self.assertNotIn("t_side_demo.gif", files2)
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_scenery_spec_errors(self):
+        for bad in ({"side": {"themes": ["mars"]}}, {"items": {"sword": ["unobtainium"]}},
+                    {"items": {"spaceship": ["iron"]}}, {"props": ["ufo"]}, {"weather": True},
+                    {"sky": {"ramp": ["b1"]}}, {"facades": ["cheese"]}, {"export_scales": [0]}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sf.SpecError):
+                    sf.validate({"name": "x", "scenery": bad})
+        sf.validate({"name": "x", "scenery": {"items": {"sword": ["iron"]}}})
 
 
 class TestGolden(unittest.TestCase):
