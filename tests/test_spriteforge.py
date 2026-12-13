@@ -1071,6 +1071,121 @@ class TestUIKit(unittest.TestCase):
                 self.assertEqual(top, ink, "the top edge is the outline colour")
 
 
+class TestMagic(unittest.TestCase):
+    """Magic VFX generator: element rows, build/peak/dissipate, phased spells, Unity metadata."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfmagic
+        cls.sm = sfmagic
+        cls.tmp = tempfile.mkdtemp()
+        cls.res = sf.render(os.path.join(SKILL, "examples", "magic_spells.json"), os.path.join(cls.tmp, "out"))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def doc(self, eid):
+        with open(self.res["effects"][eid]["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            return json.load(f)
+
+    def frames(self, eid, tag):
+        d = self.doc(eid)
+        t = next(x for x in d["meta"]["frameTags"] if x["name"] == tag)
+        with Image.open(self.res["effects"][eid]["sheet"]) as im:
+            im = im.convert("RGBA")
+            return [im.crop((f["frame"]["x"], f["frame"]["y"], f["frame"]["x"] + f["frame"]["w"],
+                             f["frame"]["y"] + f["frame"]["h"])) for f in d["frames"][t["from"]:t["to"] + 1]]
+
+    @staticmethod
+    def lit(im):
+        return sum(1 for a in im.getchannel("A").getdata() if a)
+
+    def test_validation_names_the_problem(self):
+        base = {"effects": [{"style": "pinwheel"}]}
+        for bad, word in (({"effects": [{"style": "laser"}]}, "style"), (dict(base, elements=["plasma"]), "plasma"),
+                          ({"effects": [{"style": "vortex", "frames": 12}]}, "phases"),
+                          ({"effects": [{"style": "pinwheel", "phases": {"loop": 8}}]}, "one-shot"),
+                          ({"effects": [{"style": "projectile", "phases": {"loop": 2}}]}, "loop"),
+                          ({"effects": [{"style": "beam"}, {"style": "beam"}]}, "unique"),
+                          (dict(base, elements=[{"name": "acid", "ramp": ["#000"]}]), "ramp"),
+                          (dict(base, wat=1), "unknown key")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sf.SpecError) as cm:
+                    sf.validate({"name": "m", "magic": bad})
+                self.assertIn(word, str(cm.exception))
+
+    def test_one_row_and_one_clip_per_element(self):
+        d = self.doc("nova")
+        tags = d["meta"]["frameTags"]
+        self.assertEqual([t["name"] for t in tags], self.sm.DEFAULT_ELEMENTS)
+        self.assertEqual([t["row"] for t in tags], list(range(9)))
+        self.assertTrue(all(t["to"] - t["from"] + 1 == 17 and not t["loop"] for t in tags))
+        self.assertEqual(d["meta"]["cell"], {"w": 64, "h": 64})
+        self.assertEqual(d["meta"]["vfx"]["blend"], "additive")
+        self.assertFalse(d["meta"]["vfx"]["phased"])
+
+    def test_every_element_shares_the_silhouette(self):
+        rows = {el: self.frames("flare", el)[8] for el in ("fire", "ice", "void")}
+        masks = {el: list(im.getchannel("A").getdata()) for el, im in rows.items()}
+        self.assertEqual(masks["fire"], masks["ice"])
+        self.assertEqual(masks["fire"], masks["void"])
+        self.assertNotEqual(rows["fire"].getpixel((32, 32)), rows["ice"].getpixel((32, 32)))
+
+    def test_build_peak_dissipate(self):
+        for eid in ("nova", "flare", "pillar"):
+            with self.subTest(effect=eid):
+                el = self.doc(eid)["meta"]["frameTags"][0]["name"]
+                counts = [self.lit(f) for f in self.frames(eid, el)]
+                peak = counts.index(max(counts))
+                self.assertTrue(0 < peak < len(counts) - 1, counts)
+                self.assertLess(counts[-1], max(counts) / 2, counts)
+
+    def test_white_hot_core_at_peak(self):
+        hot = tuple(int(self.sm.ELEMENTS["fire"][-1][i:i + 2], 16) for i in (1, 3, 5)) + (255,)
+        peak = self.frames("nova", "fire")[9]
+        self.assertIn(hot, set(peak.getdata()))
+
+    def test_phased_tags_and_only_the_loop_loops(self):
+        for eid, end in (("vortex", "end"), ("portal", "end"), ("bolt", "impact")):
+            with self.subTest(effect=eid):
+                d = self.doc(eid)
+                m = d["meta"]["vfx"]
+                self.assertTrue(m["phased"])
+                self.assertEqual(m["end_phase"], end)
+                first = m["elements"][0]
+                tags = {t["name"]: t for t in d["meta"]["frameTags"]}
+                self.assertEqual(len(tags), 3 * len(m["elements"]))
+                for ph in ("initial", "loop", end):
+                    self.assertIn(f"{first}_{ph}", tags)
+                self.assertTrue(tags[f"{first}_loop"]["loop"])
+                self.assertFalse(tags[f"{first}_initial"]["loop"] or tags[f"{first}_{end}"]["loop"])
+        self.assertEqual(self.doc("bolt")["meta"]["vfx"]["elements"][0], "holy")
+
+    def test_ring_loop_comes_back_to_the_first_frame(self):
+        ramp = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) + (255,) for c in self.sm.ELEMENTS["ice"]]
+        a = self.sm.colorize(self.sm._ring_frame(64, 0.0, 1.0, 1.0), ramp)
+        b = self.sm.colorize(self.sm._ring_frame(64, 2 * math.pi, 1.0, 1.0), ramp)
+        diff = sum(1 for p, q in zip(a.getdata(), b.getdata()) if p != q)
+        self.assertLess(diff, 64 * 64 * 0.01)
+
+    def test_unity_pivots_and_custom_elements(self):
+        self.assertEqual(self.doc("nova")["meta"]["unity"]["pivot"], [0.5, 0.5])
+        self.assertLess(self.doc("pillar")["meta"]["unity"]["pivot"][1], 0.2)  # beams stand on the ground
+        out = os.path.join(self.tmp, "custom")
+        os.makedirs(out)
+        p = os.path.join(out, "acid.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"name": "acid", "magic": {"gif": False, "elements": [
+                {"name": "acid", "ramp": ["#102010", "#40a020", "#c0ff60"]}, "lightning"],
+                "effects": [{"style": "beam", "frames": 8, "size": 32}]}}, f)
+        res = sf.render(p, out)
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            tags = [t["name"] for t in json.load(f)["meta"]["frameTags"]]
+        self.assertEqual(tags, ["acid", "lightning"])
+        self.assertFalse(res["gifs"])
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

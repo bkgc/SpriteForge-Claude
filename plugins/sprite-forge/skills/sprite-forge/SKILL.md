@@ -309,6 +309,17 @@ For a full set of game-UI pieces in one style, write a spec with a `"uikit"` blo
 - **Check the preview**: it shows the atlas, stretched 9-slice tests (buttons, a screen panel, a glow frame, filled bars) and every spinner frame. Look for corners that smear when stretched and states that are hard to tell apart.
 - **Unity**: the atlas is sliced into named sprites with their 9-slice borders and PPU 100 (one texel per UI pixel); toggle and spinner sheets get clips that drive a UI Image.
 
+## Magic VFX (one effect, every element)
+
+For spell effects in several elements, write a spec with a `"magic"` block; see `examples/magic_spells.json` and the *Magic block* in `references/spec-format.md`. Each effect is drawn once as a brightness pattern, then recoloured per element from a dark tint to a white-hot core, so every row has the same timing and silhouette. The VFX rules above still apply.
+
+- **Elements**: fire, arcane, ice, nature, earth, wind, spirit, blood and void by default (one row each), plus holy, lightning and poison, or custom ones with their own ramp. An effect can take its own element list.
+- **One-shot styles** (build-up, peak, dissipate in one clip; one row and one Unity clip per element, named by element): `pinwheel` (curved blades spinning out of a hot core, collapsing into a twinkle), `burst` (swirling sparks that flare into flame tongues and sink into a glowing crown) and `beam` (a ground line, a glowing disc, a column of light that narrows to a thread, rising sparks).
+- **Phased styles** (`<element>_initial` plays once, `<element>_loop` repeats while the spell lives, then `<element>_end` or `<element>_impact`): `vortex` (broken rings around a dark eye), `portal` (the same, tilted flat on the ground, tearing into four lobes at the end) and `projectile` (muzzle flash, a flickering bolt pointing right, then a diamond flash, a cross flare and scattering sparks). The loop turns a whole period, so its last frame flows into its first.
+- **Frame counts**: `frames` for one-shots (17 by default for 64 px spells, 16 for beams); `phases` for phased styles, e.g. `{"initial": 2, "loop": 8, "impact": 7}`.
+- **Check the preview and the GIFs on a dark background**: the pixels are opaque ramp colours meant for the additive material, so the dark steps read as dim light in the game.
+- **Unity**: every sheet is marked additive and front-layer, so it gets a `_VFX` prefab with the additive material. Phased sheets get `initial` chained into `loop` in the controller; call `SpriteForgeVFX.Spawn(prefab, pos, "ice")` to pick an element and `End()` to play the end or impact clip and remove the effect. Beams pivot on the ground line.
+
 ## Image import
 
 A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2], "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"]}`. It is resized, snapped to the palette (or to `keys`) and alpha-thresholded, then animated like any other part. Use it to turn the user's art or an AI-generated picture into consistent palette pixel art; clean up afterwards with shapes/pixels.

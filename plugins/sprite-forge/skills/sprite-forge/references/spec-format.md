@@ -289,7 +289,33 @@ Outputs:
 - `<name>_toggle_<material>_sheet` (`turn_on`, `turn_off`) and `<name>_spinner_<style>_<color>_sheet` (`spin`, looping), with `meta.ui`.
 - `<name>_preview.png`: the atlas, stretched 9-slice tests and the spinner frames.
 
-## Image import
+## Magic block
+
+Spell effects recoloured per element, drawn at 1x. No `size` or `parts` needed.
+
+```jsonc
+{"name": "spells", "magic": {
+  "elements": ["fire", "arcane", "ice", "nature", "earth", "wind", "spirit", "blood", "void"],  // default; or "all"
+            // presets also include holy, lightning, poison; custom: {"name": "acid", "ramp": ["#102010", "#40a020", "#c0ff60"]}
+  "ppu": 32,          // Unity pixels per unit for every sheet
+  "gif": true,        // one GIF per effect with every element playing side by side
+  "effects": [
+    {"id": "nova", "style": "pinwheel", "size": 64, "frames": 17, "fps": 15, "seed": 7},
+    {"id": "flare", "style": "burst"},
+    {"id": "pillar", "style": "beam", "size": 48, "frames": 16, "elements": ["holy", "ice"]},
+    {"id": "vortex", "style": "vortex", "phases": {"initial": 3, "loop": 12, "end": 4}},
+    {"id": "portal", "style": "portal", "phases": {"initial": 3, "loop": 12, "end": 5}},
+    {"id": "bolt", "style": "projectile", "size": 32, "phases": {"initial": 2, "loop": 8, "impact": 7}}
+  ]
+}}
+```
+
+Outputs, per effect:
+
+- `<name>_<id>_sheet.png` + `.json`: square cells. One-shot styles have one row per element with a tag named by the element (no loop). Phased styles have three rows per element: `<element>_initial`, `<element>_loop` (loops) and `<element>_end` (`<element>_impact` for projectiles). `meta.vfx` holds `blend: additive`, `layer: front`, `phased`, `end_phase` and `elements`; `meta.unity` the PPU and the pivot (centre, or the ground line for beams).
+- `<name>_<id>.gif`: every element playing together on a dark background (intro, the loop twice and the end for phased styles).
+- `<name>_preview.png`: every sheet on a dark background (phased sheets show their first two elements).
+
 
 ```jsonc
 "image": {"path": "ref.png", "crop": [0, 0, 128, 128], "size": [24, 24], "origin": [4, 2],
@@ -300,7 +326,7 @@ Outputs:
 
 ## VFX
 
-`"vfx"` marks an effect: lint runs the VFX checks (blend and layer set, no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in/slow-out, no anticipation on impacts, dissipation, seamless loops, hollow centre), `meta.vfx` goes into the JSON, and the Unity importer builds `<name>_VFX.prefab` (additive material, GroundFX/VFX sorting layer, `SpriteForgeVFX` player).
+`"vfx"` marks an effect: lint runs the VFX checks (blend and layer set, no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in/slow-out, no anticipation on impacts, dissipation, seamless loops, hollow centre), `meta.vfx` goes into the JSON, and the Unity importer builds `<name>_VFX.prefab` (additive material, GroundFX/VFX sorting layer, `SpriteForgeVFX` player). For spell packs recoloured per element, use the *Magic block* above.
 
 - `blend`: `additive` (light, fire, magic, sparks) or `normal` (smoke, dust, liquids). `layer`: `front` or `back`.
 - `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.

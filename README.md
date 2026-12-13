@@ -18,6 +18,8 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 
 ![UI kit from one spec: button states, icon buttons, toggles, bars, glow frames, panels, gems, badges and spinners](samples/ui_kit.png)
 
+![Magic VFX from one spec: spinning nova, flame flare, vortex, portal, holy bolt and light pillar, each in every element](samples/magic_vfx.png)
+
 ![VFX: explosion, fire loop, slash, hit spark and dust](samples/vfx_overview.png)
 
 ![Chibi characters built with the kit](samples/kit_lineup.png)
@@ -47,6 +49,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Scenery kits**: platformer terrain in nine themes (seasons, lava, ice, desert, dungeon, industrial) from one layout, with rounded-corner versions, tinted background layers and a far tile; platforms and bridges; top-down terrain with water and cliffs; sky, skyline parallax layers built from separate buildings and modular facades; 27 props, with trees, lights and signals that move; item icons in material tiers; coin and gem loops; and a night version of everything.
 - **Animated actors without drawing**: an `actor` block draws humanoids (hair, hats, eight weapons, shield, cape) in side view or 4 / 8 top-down directions, seven animals with variants and a special move, and a mushroom enemy with stun. Each action has its own frame count, with anticipation, smears, hit events and two kinds of death. You get synced shadow, hit-flash and stun-star sheets, projectiles for casters and archers, strips named per action and direction, grids, GIFs and UI portraits.
 - **Whole UI kits from one spec**: a `uikit` block draws pill, icon and round buttons in four states, toggles with switch clips, checkboxes, slanted or capsule bars with fills and levels, glowing 9-slice frames, panels, gems, shields and winged badges, stars, hearts, LEDs and loading spinners, all in one material and colour system. Unity gets the atlas sliced with a 9-slice border per sprite.
+- **Spell packs in every element**: a `magic` block draws a spinning nova, a flame flare, a light pillar, a vortex, a ground portal and a projectile once, then recolours them into fire, arcane, ice, nature, earth, wind, spirit, blood, void (plus holy, lightning, poison or your own ramps). One-shots build up, peak and dissipate with one Unity clip per element; vortex, portal and projectile have an intro, a seamless loop and an end or impact, chained in Unity, with an additive prefab you spawn by element.
 - **Image import**: turn a reference picture (yours or AI-generated) into palette pixel art and animate it.
 - **Unity importer**: drop the output into `Assets/` and get sliced sprites, 9-slice borders, pivots, AnimationClips and an Animator Controller automatically.
 - **Engine-ready output**: spritesheet PNG + JSON (Aseprite-style frame tags), one PNG per UI state or icon, GIF previews and optional frames; Godot margins included.
@@ -159,6 +162,7 @@ plugins/sprite-forge/
     scripts/sfscene.py                   scenery kits (terrain themes, backgrounds, facades, props, items, night)
     scripts/sfactor.py                   procedural actors (humanoids in 1/4/8 directions, animals, mushroom enemy)
     scripts/sfui.py                      UI kits (buttons, toggles, bars, frames, badges, spinners)
+    scripts/sfmagic.py                   magic VFX per element (one-shot spells, phased spells, projectiles, beams)
     references/spec-format.md            spec reference
     examples/                            example specs (also usable as templates)
     unity/SpriteForgeImporter.cs         Unity importer + UI editor tools
