@@ -1,0 +1,425 @@
+{
+  "name": "iso_mage",
+  "character": {
+    "genre": "isometric",
+    "role": "player",
+    "equipment": false
+  },
+  "size": [
+    24,
+    32
+  ],
+  "scale": 1,
+  "margin": [
+    2,
+    4,
+    2,
+    0
+  ],
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0.06
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16",
+    "s": "#f2c39a",
+    "S": "#c98b6b"
+  },
+  "outline": {
+    "color": "0",
+    "mode": "selout"
+  },
+  "parts": [
+    {
+      "id": "shadow",
+      "outline": false,
+      "shapes": [
+        {
+          "type": "ellipse",
+          "box": [
+            5,
+            27,
+            18,
+            31
+          ],
+          "fill": "#1a1c2c70"
+        }
+      ]
+    },
+    {
+      "id": "leg_l",
+      "pivot": [
+        9,
+        22
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            8,
+            22,
+            10,
+            28
+          ],
+          "fill": "f"
+        }
+      ]
+    },
+    {
+      "id": "leg_r",
+      "pivot": [
+        14,
+        22
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            13,
+            22,
+            15,
+            29
+          ],
+          "fill": "f"
+        }
+      ]
+    },
+    {
+      "id": "body",
+      "pivot": [
+        12,
+        24
+      ],
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                7,
+                14,
+                16,
+                24
+              ],
+              "radius": 2,
+              "fill": "6",
+              "shade": {
+                "dark": "7"
+              }
+            },
+            {
+              "type": "rect",
+              "box": [
+                7,
+                21,
+                16,
+                22
+              ],
+              "fill": "4"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  13,
+                  16
+                ],
+                [
+                  14,
+                  17
+                ]
+              ],
+              "fill": "5"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                7,
+                14,
+                16,
+                24
+              ],
+              "radius": 2,
+              "fill": "6",
+              "shade": {
+                "dark": "7"
+              }
+            },
+            {
+              "type": "rect",
+              "box": [
+                7,
+                21,
+                16,
+                22
+              ],
+              "fill": "7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chest",
+      "parent": "body",
+      "pivot": [
+        12,
+        18
+      ],
+      "ramp": [
+        "6",
+        "7"
+      ],
+      "shapes": [
+        {
+          "type": "line",
+          "points": [
+            [
+              9,
+              18
+            ],
+            [
+              11,
+              18
+            ]
+          ],
+          "stroke": "6"
+        }
+      ]
+    },
+    {
+      "id": "head",
+      "parent": "body",
+      "pivot": [
+        12,
+        14
+      ],
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                5,
+                2,
+                18,
+                14
+              ],
+              "radius": 4,
+              "fill": "s",
+              "shade": {
+                "dark": "S"
+              }
+            },
+            {
+              "type": "roundrect",
+              "box": [
+                5,
+                1,
+                18,
+                7
+              ],
+              "radius": 3,
+              "fill": "1"
+            },
+            {
+              "type": "rect",
+              "box": [
+                5,
+                4,
+                7,
+                10
+              ],
+              "fill": "1"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  12,
+                  9
+                ],
+                [
+                  16,
+                  10
+                ]
+              ],
+              "fill": "0"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  11,
+                  12
+                ],
+                [
+                  15,
+                  13
+                ]
+              ],
+              "fill": "2"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "roundrect",
+              "box": [
+                5,
+                2,
+                18,
+                14
+              ],
+              "radius": 4,
+              "fill": "1"
+            },
+            {
+              "type": "rect",
+              "box": [
+                16,
+                8,
+                17,
+                10
+              ],
+              "fill": "S"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  9,
+                  4
+                ],
+                [
+                  10,
+                  4
+                ],
+                [
+                  11,
+                  5
+                ]
+              ],
+              "fill": "2"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": {
+    "shadow": [
+      "shadow"
+    ]
+  },
+  "animations": {
+    "idle_front": {
+      "frames": 4,
+      "durations": [
+        240,
+        200,
+        240,
+        200
+      ],
+      "tracks": {
+        "chest": {
+          "shade": [
+            0,
+            0,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "walk_front": {
+      "frames": 4,
+      "fps": 8,
+      "tracks": {
+        "body": {
+          "y": [
+            0,
+            -1,
+            0,
+            -1
+          ]
+        },
+        "leg_l": {
+          "y": [
+            0,
+            -2,
+            0,
+            0
+          ]
+        },
+        "leg_r": {
+          "y": [
+            0,
+            0,
+            0,
+            -2
+          ]
+        }
+      }
+    },
+    "idle_back": {
+      "frames": 4,
+      "durations": [
+        240,
+        200,
+        240,
+        200
+      ],
+      "tracks": {
+        "body": {
+          "variant": 1
+        },
+        "head": {
+          "variant": 1
+        }
+      }
+    },
+    "walk_back": {
+      "frames": 4,
+      "fps": 8,
+      "tracks": {
+        "body": {
+          "variant": 1,
+          "y": [
+            0,
+            -1,
+            0,
+            -1
+          ]
+        },
+        "head": {
+          "variant": 1
+        },
+        "leg_l": {
+          "y": [
+            0,
+            -2,
+            0,
+            0
+          ]
+        },
+        "leg_r": {
+          "y": [
+            0,
+            0,
+            0,
+            -2
+          ]
+        }
+      }
+    }
+  }
+}

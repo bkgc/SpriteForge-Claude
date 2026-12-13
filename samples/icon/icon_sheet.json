@@ -5,8 +5,8 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 32,
-        "h": 32
+        "w": 16,
+        "h": 16
       },
       "duration": 125
     },
@@ -14,9 +14,9 @@
       "filename": "icon_coin_0",
       "frame": {
         "x": 0,
-        "y": 32,
-        "w": 32,
-        "h": 32
+        "y": 16,
+        "w": 16,
+        "h": 16
       },
       "duration": 125
     },
@@ -24,9 +24,9 @@
       "filename": "icon_settings_0",
       "frame": {
         "x": 0,
-        "y": 64,
-        "w": 32,
-        "h": 32
+        "y": 32,
+        "w": 16,
+        "h": 16
       },
       "duration": 125
     },
@@ -34,9 +34,9 @@
       "filename": "icon_play_0",
       "frame": {
         "x": 0,
-        "y": 96,
-        "w": 32,
-        "h": 32
+        "y": 48,
+        "w": 16,
+        "h": 16
       },
       "duration": 125
     },
@@ -44,9 +44,9 @@
       "filename": "icon_pause_0",
       "frame": {
         "x": 0,
-        "y": 128,
-        "w": 32,
-        "h": 32
+        "y": 64,
+        "w": 16,
+        "h": 16
       },
       "duration": 125
     },
@@ -54,23 +54,24 @@
       "filename": "icon_sound_0",
       "frame": {
         "x": 0,
-        "y": 160,
-        "w": 32,
-        "h": 32
+        "y": 80,
+        "w": 16,
+        "h": 16
       },
       "duration": 125
     }
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "icon_sheet.png",
     "size": {
-      "w": 32,
-      "h": 192
+      "w": 16,
+      "h": 96
     },
     "cell": {
-      "w": 32,
-      "h": 32
+      "w": 16,
+      "h": 16
     },
     "frameTags": [
       {
@@ -127,6 +128,13 @@
         "loop": true,
         "row": 5
       }
-    ]
+    ],
+    "ui": {
+      "reference_resolution": [
+        480,
+        270
+      ],
+      "grid": 4
+    }
   }
 }

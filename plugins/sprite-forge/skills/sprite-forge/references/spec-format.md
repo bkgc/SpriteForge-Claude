@@ -6,8 +6,20 @@
   "size": [32, 32],               // design canvas in pixels
   "scale": 2,                     // optional nearest-neighbour upscale; size*scale <= 256
   "palette": {"$base": "sweetie16", "x": "#ff00ff"},  // or just "pico8"
-  "outline": {"color": "0", "diagonal": false},       // optional auto 1px outline
+  "outline": {"color": "0", "diagonal": false, "mode": "solid"},  // optional auto 1px outline; mode "selout" = coloured outline
+  "margin": [8, 8, 8, 0],         // optional safety margin [left, top, right, bottom] (or one int) around the canvas
+  "drop_shadow": {"color": "0", "offset": [0, 1]},     // optional solid shadow under the whole sprite (UI contrast)
+  "ui": {"reference_resolution": [480, 270], "grid": 4, "role": "fill"},  // marks a UI spec (lint + Unity Image clips)
+  "vfx": {"blend": "additive", "layer": "front", "energy": true, "impact": true, "hollow": true},  // marks a VFX spec
+  "character": {"genre": "platformer", "role": "player", "equipment": true},  // genre-specific character lint
+  "layers": {"sword": ["sword", "smear"], "shadow": ["shadow"]},  // export these parts as synced extra sheets
+  "background": {"depth": 0.6, "scene": "forest", "haze": {"color": "e", "amount": 0.5}, "role": "layer", "seamless": true, "scroll": 0},  // parallax layer
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
+  "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
+  "unity": {"ppu": 16, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer (ppu in design px)
+  "recolors": {"red": {"9": "2"}},                     // optional palette-swap variants
+  "effects": {"flash": "c", "silhouette": "0"},        // optional effect variants
+  "tileset": {"tile": 16},        // optional: makes this spec an autotile tileset (see below)
   "parts": [ ... ],               // drawn in order: first = back, last = front
   "animations": { ... }           // optional; default is a single still frame "idle"
 }
@@ -20,6 +32,7 @@ Coordinates: integer pixel grid of the design canvas, (0,0) top-left, x right, y
 - `"$base"`: `sweetie16` or `pico8`, mapped to keys `0`–`9`, `a`–`f` (`0` is the darkest colour in both).
 - Any other key → `#rgb`, `#rrggbb` or `#rrggbbaa` (alpha), or `"transparent"`.
 - Keys used inside `pixels.rows` must be one character. Shapes may also use raw `#hex` colours directly.
+- `"$ramps": {"skin": {"base": "#e0a070", "steps": 5, "hue_shift": 0.12, "value_range": 0.38, "chars": "vwxyz"}}` adds hue-shifted keys `skin0` (darkest) … `skin4` (lightest); `chars` optionally also maps them to single characters for pixel rows. `base` may be a palette key.
 
 sweetie16: 0 #1a1c2c near-black · 1 #5d275d plum · 2 #b13e53 red · 3 #ef7d57 orange · 4 #ffcd75 yellow · 5 #a7f070 light green · 6 #38b764 green · 7 #257179 teal · 8 #29366f navy · 9 #3b5dc9 blue · a #41a6f6 sky · b #73eff7 cyan · c #f4f4f4 white · d #94b0c2 light grey-blue · e #566c86 grey-blue · f #333c57 dark slate
 
@@ -37,6 +50,10 @@ pico8: 0 black · 1 dark blue · 2 dark purple · 3 dark green · 4 brown · 5 d
   "mirror_axis": 15.5,           // x of the mirror axis (default: (width-1)/2)
   "shapes": [ ... ],             // vector shapes, rasterised without anti-aliasing
   "pixels": {"origin": [x, y], "rows": ["..00..", ".0660.", ...]},  // '.' or ' ' = transparent
+  "image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2]},  // optional picture, see "Image import"
+  "particles": {"count": 12, "origin": [24, 26], "angle": [0, 360], "speed": [2, 3.5], "gravity": 0.3},  // VFX sparks
+  "ramp": ["c", "4", "3", "2", "1", "f"],  // VFX: hot -> cool colours used by the "cool" track
+  "erode_seed": 1, "erode_grain": 2,     // VFX: pattern and chunk size of the "erode" track
   "variants": [ {"shapes": [...]}, {"pixels": {...}} ]  // optional alternative drawings, picked by a "variant" track
 }
 ```
@@ -55,13 +72,35 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `line` | `points`, `width` |
 | `points` | `points` (single pixels) |
 | `arc` | `box`, `start`, `end` (degrees, 0 = right, clockwise), `width` |
+| `blob` | `center`, `r`, `lobes` (5), `jitter` (0.22), `squash` (y scale), `spikes` (count, or a list of directions in degrees, -90 = up), `spike_len`, `seed`: an organic, asymmetric shape for blasts, smoke, flames and splashes |
+| `ground` | `box`, `ramp` (2–3 tones), `base` (index), `patch` (px), `dither`, `seed`: painted ground variation in soft patches |
+| `foliage` | `center`, `r`, `squash`, `ramp` (dark → light, 4–6), `clump`, `density`, `jitter`, `specks`, `outline`, `light`, `seed`: clustered leaf mass |
+| `tree` | `base` [x, y] (foot of the trunk), `kind` round/pine/bush, `r`, `height`, `leaves` (ramp), `trunk` (3 colours), `tiers` (pine), `shadow` (colour with alpha), `seed` |
+| `rock` | `center`, `r`, `squash`, `ramp` [outline, dark, mid, light, (highlight)], `facets`, `cracks`, `moss`, `jitter`, `seed` |
+| `masonry` | `box`, `kind` bricks/blocks/flagstone/cobble/planks/shingles, `size` [w, h], `ramp` [dark, mid, light, (alt)], `mortar` (colour or null = gaps show through), `chip`, `missing`, `cracked`, `moss`, `dir` (planks h/v), `nails`, `seed` |
+| `decor` | `box`, `kind` tuft/flower/pebble/sparkle, `colors`, `count`, `spacing`, `only_on` (colours it may cover), `seed` |
+| `window` | `box`, `frame` (3), `glass` (2+) |
+| `door` | `box`, `wood` (3–4), `arch`, `knob`, `metal`, `seed` |
+| `water` | `box`, `ramp` [deep, mid, light, (foam)], `shape` pond/rect, `bank`, `shallow` (px), `lobes`, `ripples`, `phase`, `seed` |
+| `fence` | `start` [x, y], `length`, `kind` picket/rail/stone, `height`, `spacing`, `wood` or `stone` (ramp), `shadow` |
+| `crops` | `box`, `soil` [dark, mid, light], `plant` sprout/leafy/wheat/carrot/pumpkin/flower, `colors` (plant ramp + fruit colours), `row`, `spacing`, `seed` |
+| `building` | `box`, `roof`, `wall`, `wood`, `stone` (ramps), `glass`, `wall_kind` planks/blocks/timber, `roof_height`, `windows`, `door_at`, `door_width`, `chimney`, `arch`, `knob`, `shadow`, `tile`, `seed` |
+| `prop` | `at` [x, y] ground point, `kind` barrel/crate/pot/sack/lamp/sign/stump/well, optional `wood`, `metal`, `clay`, `stone`, `cloth`, `glow`, `water`, `shadow` |
+| `ridge` | `base` (y of the line), `amp`, `octaves` ([[cycles per width, weight], ...]), `seed`, `fill`, `bottom`, `highlight` (+ `highlight_every`), `trees` {`spacing`, `jitter`, `height` [min,max], `width` [min,max], `shape` pine/round, `sway`, `fill`, `seed`}: seamless silhouette (mountains, hills, tree lines, cloud banks); wraps horizontally |
+| `scatter` | `box`, `count`, `seed`, `fill`, `bright`, `period` (3), `phase`, `twinkle`: stars/specks that wrap; every `period`-th one is a 3 px plus, so `phase` variants twinkle |
+| `smear` | `center`, `r` (outer radius), `inner` (inner radius), `start` (trailing end), `end` (leading end) in degrees, `taper` (default true: thin at `start`) — a crescent motion smear |
 | `bevel` | `box`, `fill`, `light`, `dark`, `size` (bevel px, default 1), `radius`, `inset` (true = pressed look), optional `stroke` |
-| `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius` |
-| `text` | `text`, `fill`, `pos: [x, y]` (top-left) + `align` `left`/`center`/`right`, **or** `center: [x, y]`; `size` (pixel multiplier), `spacing`, `shadow` colour, `shadow_offset`; optional `font` (path to a .ttf pixel font) + `font_size` |
+| `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius`; `dither: true` (ordered dithering between bands) |
+| `text` | `text`, `fill`, `pos: [x, y]` (top of the capitals) + `align` `left`/`center`/`right`, **or** `center: [x, y]` (centres the capitals); `size` (pixel multiplier), `spacing`, `shadow` colour, `shadow_offset`; optional `font` (path to a .ttf pixel font) + `font_size` |
+
+Any shape can also take:
+
+- `"shade": {"light": c, "dark": c, "size": 1, "dark_size": 1, "dir": "tl"}`: rim lighting. Pixels within `size` of the edge facing the light get `light`; pixels within `dark_size` of the opposite edge get `dark`. `dir`: `tl t tr l r bl b br`.
+- `"dither": {"color": c, "pattern": "50", "region": [x0, y0, x1, y1]}`: overlays a pattern inside the shape. Patterns: `12`, `25`, `50`/`checker`, `75`, `lines_h`, `lines_v`.
 
 Common fields: `fill`, `stroke`, `width` (stroke width, default 1). Shapes overwrite pixels (no blending), so `"fill": "transparent"` punches holes (e.g. the hole in a gear).
 
-Built-in text font: 5×7 pixels per glyph + 1px spacing, uppercase only (lowercase is drawn as uppercase): `A–Z 0–9 . , ! ? : - + / % ( ) ' x < > = #` and space. Width = `len*5*size + (len-1)*spacing*size`, height = `7*size`.
+Built-in text font: 5 px wide, capitals 7 px tall, 1px spacing. Upper and lower case `A–Z a–z`, digits, Spanish/European accents `áéíóúàèìòùäëïöüâêîôûñãõç` (and capitals), `¿ ¡ . , ; : ! ? - + / % ( ) ' " < > = # * _ $ & ×` and space. Accents on capitals sit 2px above `pos`; descenders (g, j, p, q, y, ç) go 2px below the baseline. Width = `len*5*size + (len-1)*spacing*size`, cap height = `7*size`.
 
 ## Animations
 
@@ -82,11 +121,103 @@ Built-in text font: 5×7 pixels per glyph + 1px spacing, uppercase only (lowerca
 }
 ```
 
-Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped).
+Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped), `cool` (0–1: shifts colours down the part's `ramp`), `shade` (whole ramp steps, +1 darker / −1 lighter: sub-pixel breathing and glints), `erode` (0–1: dissolves the part from the inside out in clustered chunks), `fade` (0–1: dithered transparency with Bayer-pattern pixel removal), and `delay` (frames: the whole part repeats its motion that many frames later, which gives follow-through and overlap).
+
+A property can also be `{"keys": [...], "ease": "...", "delay": 1}` or `{"values": [one per frame], "delay": 1}` to delay only that property.
+
+Sheen: an animation with `"sheen": {"color": "c", "width": 2, "opacity": 1.0, "direction": "/"}` sweeps a diagonal light band (`/` or `\\`) across the art from the first to the last frame. Only opaque pixels that are not the outline colour are lit, so the silhouette never changes. Give the last frame a long hold (`"durations": {"7": 1500}`) so the shine repeats every few seconds.
+
+Animation timing: `fps` sets the default frame length. `"durations"` overrides it with one value per frame in ms (`[80, 100, 160, 60]`), one value for every frame, or holds (`{"2": 160, "5": 200}`). Durations go into the sheet JSON (`frames[].duration`), the GIFs and the Unity clips. Keyframe `t` is still measured in frames, not time.
 
 Keyframe form: `[[t, value], ...]` or `{"keys": [...], "ease": "linear|smooth|in|out|step"}`. When looping, frame `i` samples at `t = i/frames` and the last key interpolates back to the first, so `[[0, a], [0.5, b]]` makes a smooth a→b→a cycle. Non-looping animations sample at `t = i/(frames-1)`.
 
 Transform order per part: scale → rotate around `pivot` → translate by (`x`, `y`) → then the parent's transform.
+
+Derived animations: `{"from": "walk", "flip_x": true}` copies another animation (frames, fps, loop, tracks; any key you add overrides it) and then post-processes the frames: `flip_x` mirrors them, `reverse` plays them backwards, `pingpong` appends the reverse (without repeating the ends).
+
+## Variants: recolours and effects
+
+- `"recolors": {"<name>": {"<palette key>": "<key or #hex>", ...}}` → `<sprite>_<name>_sheet.png/.json` (+ state PNGs). Exact colour swap of the rendered frames, so it also affects shading that used those colours.
+- `"effects": {"flash": c, "silhouette": c, "outline_only": c}` (`true` = defaults white / black / white) → hit-flash, solid silhouette and outline-only sheets with the same layout as the base sheet.
+
+The preview shows the first frame of every variant.
+
+## Tilesets
+
+```jsonc
+{"name": "grass", "size": [32, 48], "scale": 2, "tileset": {"tile": 16, "columns": 8, "preview_background": "8"}, "parts": [...]}
+```
+
+Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inner corners, rows 1–2 a 2×2 island. Output: `<name>_tileset.png` (47 blob tiles in `columns` columns), `<name>_tileset.json` with each tile's `mask` (N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; corners count only when both adjacent edges are set) and `meta.lookup` (any 8-neighbour mask 0–255 → tile index), and a preview with an autotiled demo map. Animations are ignored.
+
+## Image import
+
+```jsonc
+"image": {"path": "ref.png", "crop": [0, 0, 128, 128], "size": [24, 24], "origin": [4, 2],
+          "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"], "alpha_threshold": 128}
+```
+
+`path` is relative to the spec file. The picture is cropped, resized (`box` for photos/AI images, `nearest` for pixel art), alpha-thresholded and snapped to the nearest palette colour (or only to `keys`; `quantize: false` keeps its colours). Shapes and pixels of the same part are drawn on top.
+
+## VFX
+
+`"vfx"` marks an effect: lint runs the VFX checks (blend and layer set, no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in/slow-out, no anticipation on impacts, dissipation, seamless loops, hollow centre), `meta.vfx` goes into the JSON, and the Unity importer builds `<name>_VFX.prefab` (additive material, GroundFX/VFX sorting layer, `SpriteForgeVFX` player).
+
+- `blend`: `additive` (light, fire, magic, sparks) or `normal` (smoke, dust, liquids). `layer`: `front` or `back`.
+- `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.
+
+Particles (part field `particles`, drawn every frame in the cell, unaffected by the part's transform): `count`, `origin` [x, y], `spread` (random start offset), `angle` [min, max] degrees (0 = right, 90 = down, -90 = up), `speed` [min, max] px/frame, `drag` (0–1 slow-down per frame), `gravity` (px/frame², negative = rising embers), `life` [min, max] frames, `start` [min, max] spawn frame, `size` (list to pick from: 1, 2), `colors` (by age, hot → cool), `floor` (y where they die), `wrap` (cycle for looping animations), `seed`. A part may have `particles` plus shapes.
+
+## Forge palette, kit and per-part outlines
+
+- `"palette": {"$base": "forge"}` loads named material ramps (`g0..g4` grass, `l0..l5` leaves, `s0..s4` stone, `w0..w3` wood, `r0..r3` roof, `a0..a3` water, `k0..k3` skin, `m0..m4` metal, `o0..o2` gold, `c0..c3` red, `b0..b3` blue, `p0..p3` purple, `d0..d3` dirt, `n0..n3` bone, `e0..e3` goblin, `ink`, `wh`, `shadow` = translucent ink). Add single-character aliases for `pixels` rows.
+- Part field `"self_outline": true` outlines that part on its own, after its transform, with the spec outline colour, so it keeps a line where it overlaps other parts. Lint skips the "doubles" check for such specs.
+- `spriteforge.py kit <out.json> [--preset P] [--head --top --body --arms --legs --weapon --shield --skin --hair --primary --secondary --metal --role --name]` writes a complete chibi spec (`kit --list` for the options). The spec records its choices under `"kit"`. Monster presets (slime, bat, ghost, mushroom, wisp) accept the colour options.
+- Character fields used by the kit: `"body": "creature"` (whole-body lunges and floating bobs, so lint skips the smear and head-bob rules), `"max_colors"` (raise the 12-colour hint), `"strike_frame": {"attack": 1}` (mark the hit frame instead of guessing it from the widest frame).
+
+## Character block and layers
+
+`"character": {"genre": "platformer" | "topdown" | "isometric" | "brawler" | "mobile", "role": "player" | "enemy" | "npc"}` turns on the character checks:
+- required animations per genre (enemies and NPCs only need idle, a move and hurt/death; an `effects.flash` sheet counts as hurt);
+- 6–12 colours, and a chibi head (part `head`) at ≤ 40 px;
+- player actions strike within 120 ms, enemy attacks telegraph for 200+ ms;
+- scarves, capes, hair and tails use `delay`;
+- an idle that bobs the whole head should use `shade` instead;
+- genre extras: top-down views and head bob, isometric front/back views and shadow layer, brawler size, 3-hit combo and hitstop, mobile 2–4 frame loops and squash & stretch.
+
+`"layers": {"<name>": [part ids]}` exports `<spec name>_<name>_sheet.png/.json` containing only those parts, with the same cells, frame names (`<spec name>_<name>_<anim>_<i>`) and durations. The base sheet and its recolour variants leave those parts out; the preview and the GIFs keep them. A layer named `shadow` gets no outline. The JSON carries `layer_of` and `layer`.
+
+## Background block
+
+`"background"` marks a backdrop layer: lint runs the background checks (contrast and saturation by depth, haze for far layers, no outline, seamless edges, detail density, slow loops, no baked particles). Specs rendered together with the same `scene` also get scene checks (3–5 layers, colours approach the sky with distance). `meta.background` goes into the JSON, and Unity builds `<name>_BG.prefab`.
+
+- `depth`: 1 = farthest sky … 0 = gameplay plane … −1 = foreground. It is also the parallax factor in Unity.
+- `haze`: `{"color": <sky/fog colour>, "amount": 0..1}` pulls every colour toward the sky (atmospheric perspective).
+- `role`: `sky` (sky, moon, clouds: no contrast/haze checks), `layer` (default), `foreground` (dark silhouettes allowed), `prop` (waterfall, torch, firefly: no seam or density check, not part of the scene count).
+- `seamless` (default true): the layer repeats horizontally (Tiled 3× prefab, Wrap Mode Repeat).
+- `scroll`: auto-scroll in px/s for clouds and fog (code, not frames).
+
+Tilesets: `"tileset": {"tile": 16, "variants": 3}` renders every blob tile 3 times from frames 0..2 of the first animation (alternate grass, cracks, flowers). The sheet stacks the variants, and every tile in the JSON has `"variant"`.
+
+## UI block
+
+`"ui"` marks a spec as UI: lint runs the UI checks (scale 1, grid, states, contrast, colour hierarchy, icon sizes, pixel fonts, transition length, cursor animation), `meta.ui` goes into the sheet JSON, and the Unity importer makes its clips drive `UnityEngine.UI.Image` instead of `SpriteRenderer`. `reference_resolution` documents the native UI resolution, `grid` is the alignment step (default 4), and `"role": "fill"` marks inner pieces (bar fills) whose size comes from their frame. A `.ttf` in a `text` shape should give `font_native` (its design pixel size) with `font_size` a multiple of it.
+
+## Drop shadow
+
+`"drop_shadow": {"color": "0", "offset": [0, 1]}` paints the whole silhouette (outline included) in `color`, shifted by `offset`, behind the art. It is drawn inside the canvas, so leave the rows or columns it needs free.
+
+## Margin
+
+`"margin"` adds transparent room around the design canvas: an int, or `[left, top, right, bottom]`. Part coordinates and pivots stay in canvas coordinates, and the output cell is `(size + margin) × scale` (max 256). Parts are still drawn inside the canvas and only moving or rotating content uses the margin. Not available with `nine_slice` or tilesets.
+
+## Unity
+
+`"unity": {"ppu": 16, "pivot": [0.5, 0.06]}` → `meta.unity`. `ppu` is in design pixels (use your tile size for every sprite of the game) and is multiplied by `scale` in the JSON. `pivot` is 0–1 of the cell (margin included), with a bottom-left origin, and goes between the feet for characters. The importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses both. Without them: PPU 100, pivot at the centre.
+
+## Lint
+
+`render` adds a `lint` list to its output, and `spriteforge.py lint <spec...>` prints it. It covers more than 16 colours, pure black or white, art touching the left/right/top edge, pixel mass changing between frames, feet leaving the ground row in idle/walk/run, the pivot sitting away from the feet, uniform timing in attack/jump animations, isolated pixels, L-corner doubles on the outline, dithering on small sprites, and a missing `unity` block. Warnings are hints: fix them or say why the case is intentional.
 
 ## UI states
 
@@ -111,4 +242,6 @@ Single-frame animations are exported as separate PNGs (`<name>_<anim>.png`), whi
 - `<name>_sheet.png` + `<name>_sheet.json`
 - `<name>_<anim>.png` for each single-frame animation (states, icons)
 - `<name>_<anim>.gif` for each animation with 2+ frames
+- `<name>_<variant>_sheet.png` + `.json` for each recolour / effect
 - `<name>_preview.png`, and `frames/` with `--frames`
+- tilesets: `<name>_tileset.png` + `.json` and `<name>_preview.png`

@@ -1,0 +1,65 @@
+{
+  "name": "forest_mountains",
+  "size": [
+    256,
+    144
+  ],
+  "scale": 1,
+  "background": {
+    "depth": 0.7,
+    "scene": "forest",
+    "haze": {
+      "color": "e",
+      "amount": 0.7
+    }
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "far",
+      "shapes": [
+        {
+          "type": "ridge",
+          "base": 84,
+          "amp": 20,
+          "seed": 2,
+          "octaves": [
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              0.6
+            ],
+            [
+              5,
+              0.3
+            ],
+            [
+              13,
+              0.12
+            ]
+          ],
+          "fill": "f",
+          "highlight": "d"
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "idle": {
+      "frames": 1,
+      "tracks": {}
+    }
+  }
+}

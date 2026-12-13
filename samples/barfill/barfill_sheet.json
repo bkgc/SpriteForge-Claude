@@ -1,0 +1,103 @@
+{
+  "frames": [
+    {
+      "filename": "barfill_hp_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 42,
+        "h": 5
+      },
+      "duration": 125
+    },
+    {
+      "filename": "barfill_mp_0",
+      "frame": {
+        "x": 0,
+        "y": 5,
+        "w": 42,
+        "h": 5
+      },
+      "duration": 125
+    },
+    {
+      "filename": "barfill_xp_0",
+      "frame": {
+        "x": 0,
+        "y": 10,
+        "w": 42,
+        "h": 5
+      },
+      "duration": 125
+    },
+    {
+      "filename": "barfill_trail_0",
+      "frame": {
+        "x": 0,
+        "y": 15,
+        "w": 42,
+        "h": 5
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "barfill_sheet.png",
+    "size": {
+      "w": 42,
+      "h": 20
+    },
+    "cell": {
+      "w": 42,
+      "h": 5
+    },
+    "frameTags": [
+      {
+        "name": "hp",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "mp",
+        "from": 1,
+        "to": 1,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "xp",
+        "from": 2,
+        "to": 2,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 2
+      },
+      {
+        "name": "trail",
+        "from": 3,
+        "to": 3,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 3
+      }
+    ],
+    "ui": {
+      "reference_resolution": [
+        480,
+        270
+      ],
+      "grid": 4,
+      "role": "fill"
+    }
+  }
+}

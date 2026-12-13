@@ -4,7 +4,14 @@
     32,
     16
   ],
-  "scale": 4,
+  "scale": 1,
+  "ui": {
+    "reference_resolution": [
+      480,
+      270
+    ],
+    "grid": 4
+  },
   "palette": {
     "$base": "sweetie16"
   },
@@ -157,6 +164,23 @@
         "bg": {
           "variant": 3
         }
+      }
+    },
+    "shine": {
+      "frames": 8,
+      "fps": 30,
+      "durations": {
+        "7": 1500
+      },
+      "tracks": {
+        "bg": {
+          "variant": 0
+        }
+      },
+      "sheen": {
+        "color": "c",
+        "width": 3,
+        "opacity": 0.55
       }
     }
   }

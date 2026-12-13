@@ -1,0 +1,100 @@
+{
+  "frames": [
+    {
+      "filename": "slash_slash_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 52,
+        "h": 35
+      },
+      "duration": 40
+    },
+    {
+      "filename": "slash_slash_1",
+      "frame": {
+        "x": 52,
+        "y": 0,
+        "w": 52,
+        "h": 35
+      },
+      "duration": 50
+    },
+    {
+      "filename": "slash_slash_2",
+      "frame": {
+        "x": 104,
+        "y": 0,
+        "w": 52,
+        "h": 35
+      },
+      "duration": 60
+    },
+    {
+      "filename": "slash_slash_3",
+      "frame": {
+        "x": 156,
+        "y": 0,
+        "w": 52,
+        "h": 35
+      },
+      "duration": 80
+    },
+    {
+      "filename": "slash_slash_4",
+      "frame": {
+        "x": 208,
+        "y": 0,
+        "w": 52,
+        "h": 35
+      },
+      "duration": 100
+    },
+    {
+      "filename": "slash_slash_5",
+      "frame": {
+        "x": 260,
+        "y": 0,
+        "w": 52,
+        "h": 35
+      },
+      "duration": 120
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "slash_sheet.png",
+    "size": {
+      "w": 312,
+      "h": 35
+    },
+    "cell": {
+      "w": 52,
+      "h": 35
+    },
+    "frameTags": [
+      {
+        "name": "slash",
+        "from": 0,
+        "to": 5,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 0
+      }
+    ],
+    "vfx": {
+      "blend": "additive",
+      "layer": "front",
+      "impact": true
+    },
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    }
+  }
+}

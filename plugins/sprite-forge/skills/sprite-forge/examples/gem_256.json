@@ -1,29 +1,297 @@
 {
   "name": "gem",
-  "size": [64, 64],
+  "size": [
+    64,
+    64
+  ],
   "scale": 4,
-  "palette": {"$base": "sweetie16"},
-  "outline": {"color": "0"},
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "unity": {
+    "ppu": 64,
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
   "parts": [
-    {"id": "glow", "outline": false, "pivot": [32, 32], "shapes": [{"type": "circle", "center": [32, 32], "r": 26, "fill": "#73eff733"}]},
-    {"id": "gem", "pivot": [32, 32], "shapes": [
-      {"type": "polygon", "points": [[32, 10], [50, 26], [32, 54], [14, 26]], "fill": "9"},
-      {"type": "polygon", "points": [[32, 10], [50, 26], [32, 26]], "fill": "a"},
-      {"type": "polygon", "points": [[32, 10], [14, 26], [32, 26]], "fill": "b"},
-      {"type": "polygon", "points": [[14, 26], [32, 26], [32, 54]], "fill": "a"},
-      {"type": "polygon", "points": [[32, 26], [50, 26], [32, 54]], "fill": "8"},
-      {"type": "rect", "box": [24, 17, 26, 19], "fill": "c"}]},
-    {"id": "spark", "pivot": [44, 14], "outline": false, "shapes": [
-      {"type": "line", "points": [[44, 10], [44, 18]], "fill": "c"},
-      {"type": "line", "points": [[40, 14], [48, 14]], "fill": "c"}]}
+    {
+      "id": "glow",
+      "outline": false,
+      "pivot": [
+        32,
+        32
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "center": [
+            32,
+            32
+          ],
+          "r": 26,
+          "fill": "#73eff733"
+        }
+      ]
+    },
+    {
+      "id": "gem",
+      "pivot": [
+        32,
+        32
+      ],
+      "shapes": [
+        {
+          "type": "polygon",
+          "points": [
+            [
+              32,
+              10
+            ],
+            [
+              50,
+              26
+            ],
+            [
+              32,
+              54
+            ],
+            [
+              14,
+              26
+            ]
+          ],
+          "fill": "9"
+        },
+        {
+          "type": "polygon",
+          "points": [
+            [
+              32,
+              10
+            ],
+            [
+              50,
+              26
+            ],
+            [
+              32,
+              26
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "polygon",
+          "points": [
+            [
+              32,
+              10
+            ],
+            [
+              14,
+              26
+            ],
+            [
+              32,
+              26
+            ]
+          ],
+          "fill": "b"
+        },
+        {
+          "type": "polygon",
+          "points": [
+            [
+              14,
+              26
+            ],
+            [
+              32,
+              26
+            ],
+            [
+              32,
+              54
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "polygon",
+          "points": [
+            [
+              32,
+              26
+            ],
+            [
+              50,
+              26
+            ],
+            [
+              32,
+              54
+            ]
+          ],
+          "fill": "8"
+        },
+        {
+          "type": "rect",
+          "box": [
+            24,
+            17,
+            26,
+            19
+          ],
+          "fill": "c"
+        }
+      ]
+    },
+    {
+      "id": "spark",
+      "pivot": [
+        44,
+        14
+      ],
+      "outline": false,
+      "shapes": [
+        {
+          "type": "line",
+          "points": [
+            [
+              44,
+              10
+            ],
+            [
+              44,
+              18
+            ]
+          ],
+          "fill": "c"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              40,
+              14
+            ],
+            [
+              48,
+              14
+            ]
+          ],
+          "fill": "c"
+        }
+      ]
+    }
   ],
   "animations": {
-    "float": {"frames": 8, "fps": 10, "tracks": {
-      "gem": {"y": {"keys": [[0, 0], [0.5, -3]], "ease": "smooth"}},
-      "glow": {"sx": {"keys": [[0, 1], [0.5, 1.1]], "ease": "smooth"}, "sy": {"keys": [[0, 1], [0.5, 1.1]], "ease": "smooth"}},
-      "spark": {"visible": [0, 0, 1, 1, 1, 0, 0, 0], "sx": [1, 1, 0.5, 1, 0.5, 1, 1, 1], "sy": [1, 1, 0.5, 1, 0.5, 1, 1, 1]}}},
-    "spin": {"frames": 8, "fps": 12, "tracks": {
-      "gem": {"sx": [1, 0.7, 0.3, 0.7, 1, 0.7, 0.3, 0.7]},
-      "spark": {"visible": 0}}}
+    "float": {
+      "frames": 8,
+      "fps": 10,
+      "tracks": {
+        "gem": {
+          "y": {
+            "keys": [
+              [
+                0,
+                0
+              ],
+              [
+                0.5,
+                -3
+              ]
+            ],
+            "ease": "smooth"
+          }
+        },
+        "glow": {
+          "sx": {
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1.1
+              ]
+            ],
+            "ease": "smooth"
+          },
+          "sy": {
+            "keys": [
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1.1
+              ]
+            ],
+            "ease": "smooth"
+          }
+        },
+        "spark": {
+          "visible": [
+            0,
+            0,
+            1,
+            1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "sx": [
+            1,
+            1,
+            0.5,
+            1,
+            0.5,
+            1,
+            1,
+            1
+          ],
+          "sy": [
+            1,
+            1,
+            0.5,
+            1,
+            0.5,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "spin": {
+      "frames": 8,
+      "fps": 12,
+      "tracks": {
+        "gem": {
+          "sx": [
+            1,
+            0.7,
+            0.3,
+            0.7,
+            1,
+            0.7,
+            0.3,
+            0.7
+          ]
+        },
+        "spark": {
+          "visible": 0
+        }
+      }
+    }
   }
 }

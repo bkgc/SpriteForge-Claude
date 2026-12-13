@@ -1,0 +1,526 @@
+"""SpriteForge tests: unit tests + golden-image regression for every example.
+
+Run:            python tests/test_spriteforge.py
+Update goldens: python tests/test_spriteforge.py --update   (after an intended visual change;
+                review the new previews first, then commit tests/golden.json)
+
+Golden hashes are taken from raw RGBA pixels, so they do not depend on PNG encoding, but they
+do depend on Pillow's rasteriser: CI pins the Pillow version listed in requirements-dev.txt.
+"""
+import glob
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL = os.path.join(ROOT, "plugins", "sprite-forge", "skills", "sprite-forge")
+SCRIPT = os.path.join(SKILL, "scripts", "spriteforge.py")
+EXAMPLES = sorted(glob.glob(os.path.join(SKILL, "examples", "*.json")))
+GOLDEN = os.path.join(ROOT, "tests", "golden.json")
+
+_spec = importlib.util.spec_from_file_location("spriteforge", SCRIPT)
+sf = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sf)
+from PIL import Image  # noqa: E402
+
+
+def pixel_hash(path):
+    im = Image.open(path).convert("RGBA")
+    return f"{im.width}x{im.height}:" + hashlib.sha256(im.tobytes()).hexdigest()[:32]
+
+
+def render_example(path, out):
+    res = sf.render(path, out)
+    main = res.get("sheet") or res.get("tileset")
+    return res, main
+
+
+def spec(**kw):
+    base = {"name": "t", "size": [8, 8], "parts": [{"id": "a", "shapes": [{"type": "rect", "box": [2, 2, 5, 5], "fill": "9"}]}]}
+    base.update(kw)
+    return base
+
+
+class TestValidation(unittest.TestCase):
+    def test_size_limit(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(size=[100, 100], scale=3))
+        sf.validate(spec(size=[64, 64], scale=4))  # exactly 256 is fine
+
+    def test_unknown_color(self):
+        s = spec(parts=[{"id": "a", "shapes": [{"type": "rect", "box": [0, 0, 1, 1], "fill": "nope"}]}])
+        pal, anims = sf.validate(s)
+        with self.assertRaises(sf.SpecError):
+            sf.render_frame(s, pal, anims["idle"], 0, {})
+
+    def test_nine_slice_needs_centre(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(nine_slice=[4, 1, 4, 1]))
+
+    def test_animation_from_cycle(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(animations={"a": {"from": "b"}, "b": {"from": "a"}}))
+
+    def test_tileset_canvas(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(size=[32, 32], tileset={"tile": 16}))
+        sf.validate(spec(size=[32, 48], tileset={"tile": 16}))
+
+    def test_unknown_effect(self):
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(effects={"glow": "c"}))
+
+
+class TestFeatures(unittest.TestCase):
+    def test_font_covers_spanish(self):
+        for ch in "ABCabcñÑáéíóúÁÉÍÓÚüÜ¿¡0123456789":
+            first, rows = sf.glyph(ch)
+            self.assertTrue(all(len(r) == 5 for r in rows), ch)
+            self.assertLessEqual(first + len(rows), 11, ch)
+        self.assertEqual(sf.text_size("Hola", 2, 1), (4 * 10 + 3 * 2, 14))
+
+    def test_blob_has_47_tiles(self):
+        self.assertEqual(len(sf.BLOB_MASKS), 47)
+        self.assertIn(255, sf.BLOB_MASKS)
+        self.assertIn(0, sf.BLOB_MASKS)
+
+    def test_ramp_is_dark_to_light(self):
+        ramp = sf.hue_shift_ramp(sf.parse_hex("#3b5dc9"), 5)
+        lum = [0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] for c in ramp]
+        self.assertEqual(lum, sorted(lum))
+        self.assertEqual(len(ramp), 5)
+
+    def test_scale2x_doubles(self):
+        im = Image.new("RGBA", (3, 2), (255, 0, 0, 255))
+        self.assertEqual(sf.scale2x(im).size, (6, 4))
+
+    def test_rotsprite_zero_rotation_is_identity(self):
+        s = spec(animations={"idle": {"frames": 1, "tracks": {"a": {"rot": 0}}}})
+        pal, anims = sf.validate(s)
+        a = sf.render_frame(s, pal, anims["idle"], 0, {})
+        b = sf.render_frame(dict(s, rotation="nearest"), pal, anims["idle"], 0, {})
+        self.assertEqual(a.tobytes(), b.tobytes())
+
+    def test_recolor_and_flash(self):
+        s = spec(recolors={"red": {"9": "2"}}, effects={"flash": "c", "silhouette": True})
+        pal, anims = sf.validate(s)
+        frame = sf.render_frame(s, pal, anims["idle"], 0, {})
+        v = sf.build_variants(s, pal, {"idle": [frame]})
+        self.assertEqual(v["red"]["idle"][0].getpixel((3, 3)), pal["2"])
+        self.assertEqual(v["flash"]["idle"][0].getpixel((3, 3)), pal["c"])
+        self.assertEqual(v["silhouette"]["idle"][0].getpixel((3, 3)), (0, 0, 0, 255))
+        self.assertEqual(v["red"]["idle"][0].getpixel((0, 0))[3], 0)
+
+    def test_flip_and_pingpong(self):
+        s = spec(animations={"r": {"frames": 3, "tracks": {"a": {"x": [0, 1, 2]}}},
+                             "l": {"from": "r", "flip_x": True}, "p": {"from": "r", "pingpong": True}})
+        pal, anims = sf.validate(s)
+        self.assertTrue(anims["l"]["flip_x"])
+        frames = [sf.render_frame(s, pal, anims["r"], i, {}) for i in range(3)]
+        self.assertEqual(len(sf.post_process(frames, anims["p"])), 4)
+        flipped = sf.post_process(frames, anims["l"])[0]
+        self.assertEqual(flipped.tobytes(), frames[0].transpose(Image.FLIP_LEFT_RIGHT).tobytes())
+
+    def test_round_rect_has_no_gaps(self):
+        from PIL import ImageDraw
+        for w in (5, 6, 7, 8, 9):
+            im = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+            sf.round_rect(ImageDraw.Draw(im), [1, 1, w, 8], 2, fill=(255, 0, 0, 255))
+            for x in range(1, w + 1):
+                self.assertEqual(im.getpixel((x, 4))[3], 255, f"gap at x={x} for width {w}")
+
+    def test_image_import_quantizes_to_palette(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            Image.new("RGBA", (4, 4), (250, 10, 10, 255)).save(os.path.join(tmp, "ref.png"))
+            s = spec(parts=[{"id": "a", "image": {"path": "ref.png", "keys": ["2", "9"]}}])
+            s["_dir"] = tmp
+            pal, anims = sf.validate(s)
+            fr = sf.render_frame(s, pal, anims["idle"], 0, {})
+            self.assertEqual(fr.getpixel((1, 1)), pal["2"])
+        finally:
+            shutil.rmtree(tmp)
+
+
+class TestQualityTools(unittest.TestCase):
+    def test_durations_follow_post_processing(self):
+        a = {"frames": 3, "fps": 10, "durations": [100, 50, 200], "pingpong": True}
+        self.assertEqual(sf.anim_durations(a), [100, 50, 200, 50])
+        self.assertEqual(sf.anim_durations({"frames": 3, "fps": 10, "durations": {"1": 300}}), [100, 300, 100])
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(animations={"a": {"frames": 2, "durations": [100]}}))
+
+    def test_delay_shifts_motion(self):
+        self.assertEqual(sf.track_value({"values": [0, 1, 2, 3], "delay": 1}, 0, 4, 0, True), 3)
+        self.assertEqual(sf.track_value({"values": [0, 1, 2, 3], "delay": 1}, 0, 4, 0, False), 0)
+        s = spec(animations={"m": {"frames": 2, "tracks": {"a": {"delay": 1, "x": [0, 2]}}}})
+        pal, anims = sf.validate(s)
+        f0 = sf.render_frame(s, pal, anims["m"], 0, {})
+        self.assertEqual(f0.getchannel("A").getbbox()[0], 4)  # shows frame 1's x=2 offset
+
+    def test_margin_grows_cell(self):
+        s = spec(margin=[2, 3, 4, 0])
+        pal, anims = sf.validate(s)
+        f = sf.render_frame(s, pal, anims["idle"], 0, {})
+        self.assertEqual(f.size, (14, 11))
+        self.assertEqual(f.getchannel("A").getbbox(), (4, 5, 8, 9))
+        with self.assertRaises(sf.SpecError):
+            sf.validate(spec(size=[128, 128], scale=2, margin=1))
+
+    def test_selout_uses_darker_palette_colour(self):
+        s = spec(outline={"color": "0", "mode": "selout"})
+        pal, anims = sf.validate(s)
+        f = sf.render_frame(s, pal, anims["idle"], 0, {})
+        side = f.getpixel((1, 3))
+        self.assertNotEqual(side, pal["0"])
+        self.assertIn(side, list(pal.values()))
+        self.assertLess(sf.luminance(side), sf.luminance(pal["9"]))
+        self.assertEqual(f.getpixel((3, 6)), pal["0"])  # bottom keeps the dark outline
+
+    def test_smear_is_tapered(self):
+        pts = sf.smear_points({"center": [8, 8], "r": 6, "inner": 3, "start": 0, "end": 90})
+        self.assertEqual(pts[0], pts[-1])  # zero width at the trailing end
+
+    def test_lint_flags_problems(self):
+        s = spec(size=[8, 8], palette={"$base": "sweetie16", "k": "#000000"},
+                 parts=[{"id": "a", "shapes": [{"type": "rect", "box": [0, 2, 5, 7], "fill": "k"},
+                                               {"type": "points", "points": [[7, 0]], "fill": "9"}]}],
+                 animations={"attack": {"frames": 4, "tracks": {"a": {"x": [0, 1, 1, 0]}}}})
+        pal, anims = sf.validate(s)
+        rendered = {an: [sf.render_frame(s, pal, a, i, {}) for i in range(a["frames"])] for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("pure black", "edge", "durations", "isolated", "unity"):
+            self.assertIn(needle, text)
+
+    def test_examples_are_lint_clean_where_expected(self):
+        for name in ("humanoid", "slime", "robot", "topdown_hero", "potion"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            cache = {}
+            rendered = {an: sf.post_process([sf.render_frame(s, pal, a, i, cache) for i in range(a["frames"])], a)
+                        for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+
+
+class TestUI(unittest.TestCase):
+    def test_drop_shadow_under_art(self):
+        s = spec(drop_shadow={"color": "0", "offset": [0, 1]})
+        pal, anims = sf.validate(s)
+        f = sf.render_frame(s, pal, anims["idle"], 0, {})
+        self.assertEqual(f.getpixel((3, 6)), pal["0"])   # shadow row below the box
+        self.assertEqual(f.getpixel((3, 3)), pal["9"])   # art stays on top
+
+    def test_sheen_keeps_silhouette(self):
+        s = spec(size=[12, 12], parts=[{"id": "a", "shapes": [{"type": "rect", "box": [1, 1, 10, 10], "fill": "9"}]}],
+                 animations={"shine": {"frames": 6, "sheen": {"color": "c", "width": 2}}})
+        pal, anims = sf.validate(s)
+        frames = sf.anim_frames(s, pal, anims["shine"], {})
+        base = sf.render_frame(s, pal, anims["shine"], 0, {})
+        lit = [sum(1 for px in f.getdata() if px == pal["c"]) for f in frames]
+        self.assertTrue(any(lit[1:-1]))
+        for f in frames:
+            self.assertEqual(f.getchannel("A").tobytes(), base.getchannel("A").tobytes())
+
+    def test_ui_lint(self):
+        s = spec(size=[30, 10], scale=2, ui={"grid": 4},
+                 parts=[{"id": "b", "variants": [{"shapes": [{"type": "rect", "box": [0, 0, 29, 9], "fill": "9"}]},
+                                                 {"shapes": [{"type": "rect", "box": [0, 0, 29, 9], "fill": "8"}]}]}],
+                 animations={"normal": {"frames": 1, "tracks": {"b": {"variant": 0}}},
+                             "hover": {"frames": 1, "tracks": {"b": {"variant": 1}}},
+                             "open": {"frames": 12, "fps": 30}})
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("mixels", "grid", "missing ['pressed']", "not brighter", "no outline", "transition 'open'"):
+            self.assertIn(needle, text)
+
+    def test_ui_examples_are_lint_clean(self):
+        for name in ("ui_button", "ui_bar", "ui_bar_fill", "ui_cursor", "ui_icons", "ui_banner"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            cache = {}
+            rendered = {an: sf.anim_frames(s, pal, a, cache) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+
+    def test_install_unity_copies_editor_and_runtime(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(tmp, "Assets"))
+            out = sf.install_unity(tmp)
+            for f in ("Editor/SpriteForgeImporter.cs", "Runtime/SpriteForgeBar.cs", "Runtime/SpriteForgeVFX.cs",
+                      "Shaders/SpriteForgeAdditive.shader",
+                      "Shaders/SpriteForgeScrollUV.shader", "Runtime/SpriteForgeParallax.cs",
+                      "Runtime/SpriteForgeEquipment.cs", "Runtime/SpriteForgeHitstop.cs",
+                      "Runtime/SpriteForgeUITransition.cs", "Runtime/SpriteForgeBob.cs"):
+                self.assertTrue(os.path.isfile(os.path.join(tmp, "Assets", "SpriteForge", f)), f)
+            self.assertIn("SpriteForgeBar.cs", out)
+        finally:
+            shutil.rmtree(tmp)
+
+
+class TestVFX(unittest.TestCase):
+    def test_blob_is_deterministic_and_organic(self):
+        sh = {"center": [16, 16], "r": 8, "spikes": [-90], "spike_len": 5, "seed": 3}
+        a, b = sf.blob_points(sh), sf.blob_points(dict(sh))
+        self.assertEqual(a, b)
+        radii = {round(math.hypot(x - 16, y - 16)) for x, y in a}
+        self.assertGreater(len(radii), 3)                     # not a circle
+        self.assertLess(min(y for _, y in a), 16 - 8 - 2)      # the upward spike sticks out
+
+    def test_particles_fly_and_die(self):
+        ps = {"count": 6, "origin": [10, 10], "angle": [0, 0], "speed": [2, 2], "life": [3, 3], "gravity": 0,
+              "size": [1], "colors": ["c", "2"], "seed": 1}
+        pal = sf.build_palette("sweetie16")
+        imgs = [sf.draw_particles((32, 32), ps, pal, i, (0, 0), "t") for i in range(4)]
+        xs = [im.getchannel("A").getbbox()[0] if im.getchannel("A").getbbox() else None for im in imgs]
+        self.assertEqual(xs[:3], [10, 12, 14])
+        self.assertIsNone(xs[3])
+        self.assertEqual(imgs[2].getpixel((14, 10)), pal["2"])  # older particles cool down
+        wrapped = sf.draw_particles((32, 32), dict(ps, wrap=True), pal, 4, (0, 0), "t", 4)
+        self.assertIsNotNone(wrapped.getchannel("A").getbbox())
+
+    def test_cool_erode_fade(self):
+        pal = sf.build_palette("sweetie16")
+        img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+        img.paste(Image.new("RGBA", (10, 10), pal["c"]), (1, 1))
+        ramp = [pal[k] for k in "c432"]
+        self.assertEqual(sf.cool_layer(img, ramp, 1.0).getpixel((5, 5)), pal["2"])
+        er = sf.erode_layer(img, 0.5, 1)
+        self.assertEqual(er.getpixel((1, 1))[3], 255)           # edges survive longest
+        self.assertLess(sf._opaque(er), sf._opaque(img))
+        self.assertEqual(sf._opaque(sf.erode_layer(img, 1.0, 1)), 0)
+        fd = sf.dither_fade(img, 0.5)
+        self.assertEqual(sf._opaque(fd), 50)
+
+    def test_vfx_lint(self):
+        s = spec(size=[16, 16], outline={"color": "0"}, vfx={"blend": "additive"},
+                 parts=[{"id": "a", "shapes": [{"type": "circle", "center": [8, 8], "r": 5, "fill": "3"}]}],
+                 animations={"hit": {"frames": 4, "loop": False, "tracks": {"a": {"sx": [0.2, 0.5, 0.8, 1], "sy": [0.2, 0.5, 0.8, 1]}}}})
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("'layer'", "outline", "white-hot", "circles", "frame 0 is tiny" if False else "first frame is tiny",
+                       "fast-in", "last frame"):
+            self.assertIn(needle, text)
+
+    def test_vfx_examples_are_lint_clean(self):
+        for name in ("vfx_explosion", "vfx_fire", "vfx_slash", "vfx_hit", "vfx_dust", "vfx_particles"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            cache = {}
+            rendered = {an: sf.anim_frames(s, pal, a, cache) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+
+
+class TestBackground(unittest.TestCase):
+    def test_ridge_and_scatter_wrap(self):
+        pal = sf.build_palette("sweetie16")
+        img = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+        sf.draw_shapes(img, [{"type": "ridge", "base": 16, "amp": 6, "seed": 3, "fill": "f",
+                              "trees": {"spacing": 9, "height": [6, 9], "width": [3, 5]}},
+                             {"type": "scatter", "box": [0, 0, 63, 8], "count": 15, "seed": 2, "fill": "d"}], pal, "t")
+        px = img.load()
+        same = sum(1 for y in range(32) if (px[0, y][3] > 0) == (px[63, y][3] > 0))
+        self.assertGreaterEqual(same, 28)  # the right edge continues into the left edge
+
+    def test_haze_keeps_colour_count(self):
+        pal = sf.build_palette("sweetie16")
+        img = Image.new("RGBA", (8, 8), pal["0"])
+        img.paste(Image.new("RGBA", (4, 8), pal["6"]), (0, 0))
+        hz = sf.apply_haze(img, pal["e"], 0.5)
+        self.assertEqual(len(hz.getcolors()), 2)
+        self.assertLess(math.dist(hz.getpixel((6, 0))[:3], pal["e"][:3]), math.dist(pal["0"][:3], pal["e"][:3]))
+
+    def test_background_lint(self):
+        s = spec(size=[32, 16], outline={"color": "0"}, background={"depth": 0.8},
+                 parts=[{"id": "a", "shapes": [{"type": "rect", "box": [0, 4, 20, 15], "fill": "0"},
+                                               {"type": "rect", "box": [21, 4, 31, 15], "fill": "c"}]}],
+                 animations={"idle": {"frames": 2, "fps": 12, "tracks": {}}})
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("outline", "near-black", "near-white", "haze", "right edge", "150-300 ms"):
+            self.assertIn(needle, text)
+
+    def test_tileset_variants(self):
+        s = sf.load_spec(os.path.join(SKILL, "examples", "tileset_grass.json"))
+        pal, _ = sf.validate(s)
+        with tempfile.TemporaryDirectory() as td:
+            r = sf.render_tileset(s, pal, td, 2)
+            self.assertEqual((r["tiles"], r["variants"]), (141, 3))
+            meta = json.load(open(os.path.join(td, "grass_tileset.json")))
+            self.assertEqual({t["variant"] for t in meta["tiles"]}, {0, 1, 2})
+
+    def test_background_examples_are_lint_clean(self):
+        names = ("bg_sky", "bg_clouds", "bg_mountains", "bg_forest_far", "bg_forest_near", "bg_foreground",
+                 "bg_waterfall", "bg_fireflies")
+        specs = []
+        for name in names:
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+            specs.append(s)
+        self.assertEqual(sf.lint_scene([d for d in specs if d["background"].get("role") != "prop"]), [])
+
+
+class TestCharacter(unittest.TestCase):
+    def lint_of(self, s):
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        return " ".join(sf.lint(s, pal, anims, rendered))
+
+    def test_genre_needs_and_reaction_time(self):
+        body = [{"id": "torso", "pivot": [8, 15], "shapes": [{"type": "rect", "box": [6, 4, 10, 15], "fill": "9"}]},
+                {"id": "arm", "parent": "torso", "pivot": [8, 8], "shapes": [{"type": "rect", "box": [8, 8, 9, 13], "fill": "9"}]}]
+        atk = {"frames": 4, "loop": False, "durations": [200, 100, 60, 100],
+               "tracks": {"arm": {"rot": [0, 0, -90, -90]}}}
+        s = spec(size=[16, 16], character={"genre": "platformer", "role": "player"}, parts=body,
+                 animations={"idle": {"frames": 1, "tracks": {}}, "attack": atk})
+        text = self.lint_of(s)
+        for needle in ("no 'run'", "no 'jump'", "strike pose after 300 ms", "smear"):
+            self.assertIn(needle, text)
+        s["character"]["role"] = "enemy"
+        s["animations"]["attack"]["durations"] = [40, 40, 60, 100]
+        self.assertIn("telegraphs for only 80 ms", self.lint_of(s))
+
+    def test_shade_track_shifts_one_step(self):
+        s = spec(size=[8, 8], parts=[{"id": "c", "ramp": ["9", "8"], "shapes": [{"type": "rect", "box": [2, 2, 5, 5], "fill": "9"}]}],
+                 animations={"idle": {"frames": 2, "tracks": {"c": {"shade": [0, 1]}}}})
+        pal, anims = sf.validate(s)
+        f0, f1 = sf.anim_frames(s, pal, anims["idle"], {})
+        self.assertEqual(f0.getpixel((3, 3)), pal["9"])
+        self.assertEqual(f1.getpixel((3, 3)), pal["8"])
+
+    def test_layers_export_synced_sheets(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = sf.render(os.path.join(SKILL, "examples", "humanoid.json"), td)
+            self.assertEqual([os.path.basename(p) for p in r["layers"]], ["hero_sword_sheet.png"])
+            base = json.load(open(os.path.join(td, "hero_sheet.json")))
+            lay = json.load(open(os.path.join(td, "hero_sword_sheet.json")))
+            self.assertEqual(len(base["frames"]), len(lay["frames"]))
+            self.assertEqual(lay["meta"]["layer_of"], "hero")
+            self.assertTrue(lay["frames"][0]["filename"].startswith("hero_sword_idle_0"))
+            # the sword is in its own sheet, not in the body sheet
+            self.assertIsNotNone(Image.open(os.path.join(td, "hero_sword_sheet.png")).getchannel("A").getbbox())
+
+    def test_character_examples_are_lint_clean(self):
+        for name in ("humanoid", "topdown_hero", "slime", "iso_mage"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            self.assertEqual(self.lint_of(s), "", name)
+
+
+class TestAssetPack(unittest.TestCase):
+    def test_generators_draw_and_are_deterministic(self):
+        pal = sf.build_palette({"$base": "forge"})
+        shapes = [{"type": "ground", "box": [0, 0, 63, 63], "ramp": ["g2", "g3"], "seed": 1},
+                  {"type": "tree", "base": [20, 40], "r": 9, "leaves": ["l0", "l1", "l2", "l3", "l4"],
+                   "trunk": ["w0", "w1", "w2"], "shadow": "shadow", "seed": 2},
+                  {"type": "tree", "base": [44, 40], "kind": "pine", "r": 7, "leaves": ["l0", "l1", "l2", "l3"],
+                   "trunk": ["w0", "w1", "w2"], "seed": 2},
+                  {"type": "rock", "center": [30, 54], "r": 6, "ramp": ["ink", "s1", "s2", "s3", "s4"], "seed": 3},
+                  {"type": "masonry", "kind": "shingles", "box": [0, 0, 20, 10], "ramp": ["r0", "r2", "r3"]},
+                  {"type": "masonry", "kind": "flagstone", "box": [40, 50, 63, 63], "ramp": ["s1", "s3", "s4"]},
+                  {"type": "decor", "kind": "flower", "count": 5, "colors": ["o2", "wh"], "seed": 4},
+                  {"type": "window", "box": [2, 30, 12, 40], "frame": ["w0", "w2", "w3"], "glass": ["a1", "a3"]},
+                  {"type": "door", "box": [50, 20, 58, 34], "wood": ["w0", "w1", "w2"], "arch": True}]
+        a, b = Image.new("RGBA", (64, 64)), Image.new("RGBA", (64, 64))
+        sf.draw_shapes(a, shapes, pal, "t")
+        sf.draw_shapes(b, json.loads(json.dumps(shapes)), pal, "t")
+        self.assertEqual(a.tobytes(), b.tobytes())
+        self.assertGreater(len(a.getcolors(4096)), 15)
+        self.assertIn(pal["l0"], [c for _, c in a.getcolors(4096)])  # foliage outline
+
+    def test_kit_presets_compose_and_pass_lint(self):
+        import sfkit
+        for preset in sfkit.PRESETS:
+            s = sfkit.compose(preset, preset)
+            pal, anims = sf.validate(s)
+            rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], preset)
+        with self.assertRaises(ValueError):
+            sfkit.compose("x", head="nope")
+        for kind in sfkit.MONSTERS:
+            m = sfkit.compose(kind, kind)
+            pal, anims = sf.validate(m)
+            rendered = {an: sf.anim_frames(m, pal, a, {}) for an, a in anims.items()}
+            self.assertEqual(sf.lint(m, pal, anims, rendered), [], kind)
+
+    def test_farm_generators(self):
+        pal = sf.build_palette({"$base": "forge"})
+        shapes = [{"type": "water", "box": [2, 2, 30, 20], "ramp": ["a0", "a1", "a2", "a3"], "bank": "d1"},
+                  {"type": "crops", "box": [34, 2, 62, 20], "soil": ["d0", "d1", "d2"], "plant": "wheat",
+                   "colors": ["o0", "o1", "o2"]},
+                  {"type": "fence", "start": [2, 30], "length": 28, "wood": ["w1", "w2", "w3"]},
+                  {"type": "building", "box": [2, 34, 40, 63], "roof": ["r0", "r1", "r2", "r3"], "wall": ["w0", "w1", "w2"],
+                   "wood": ["w0", "w1", "w2", "w3"], "stone": ["s1", "s2", "s3"], "glass": ["a1", "a3"], "chimney": True},
+                  {"type": "prop", "kind": "barrel", "at": [52, 60]}]
+        img = Image.new("RGBA", (64, 64))
+        sf.draw_shapes(img, shapes, pal, "t")
+        cols = [c for _, c in img.getcolors(4096)]
+        for k in ("a0", "o1", "r3", "w2"):
+            self.assertIn(pal[k], cols, k)
+        with self.assertRaises(Exception):  # SpecError naming the bad prop
+            sf.draw_shapes(img, [{"type": "prop", "kind": "rocket", "at": [1, 1]}], pal, "t")
+
+    def test_self_outline_keeps_internal_line(self):
+        s = spec(size=[12, 12], outline={"color": "0"}, parts=[
+            {"id": "a", "shapes": [{"type": "rect", "box": [2, 2, 9, 9], "fill": "9"}]},
+            {"id": "b", "self_outline": True, "shapes": [{"type": "rect", "box": [5, 5, 7, 7], "fill": "4"}]}],
+            animations={"i": {"frames": 1, "tracks": {}}})
+        pal, anims = sf.validate(s)
+        f = sf.anim_frames(s, pal, anims["i"], {})[0]
+        self.assertEqual(f.getpixel((4, 6)), pal["0"])  # line between the overlapping parts
+
+
+class TestGolden(unittest.TestCase):
+    """Every example renders and matches its recorded pixels."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        with open(GOLDEN, encoding="utf-8") as f:
+            cls.golden = json.load(f)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_examples(self):
+        missing = [os.path.basename(p) for p in EXAMPLES if os.path.basename(p) not in self.golden]
+        self.assertFalse(missing, f"no golden entry for {missing}; run with --update")
+        for path in EXAMPLES:
+            name = os.path.basename(path)
+            with self.subTest(example=name):
+                _, main = render_example(path, os.path.join(self.tmp, name))
+                self.assertEqual(pixel_hash(main), self.golden[name],
+                                 f"{name} changed visually; review its preview and run --update if intended")
+
+
+def update_golden():
+    tmp = tempfile.mkdtemp()
+    try:
+        golden = {}
+        for path in EXAMPLES:
+            name = os.path.basename(path)
+            _, main = render_example(path, os.path.join(tmp, name))
+            golden[name] = pixel_hash(main)
+        with open(GOLDEN, "w", encoding="utf-8") as f:
+            json.dump(golden, f, indent=2, sort_keys=True)
+            f.write("\n")
+        print(f"updated {GOLDEN} ({len(golden)} examples)")
+    finally:
+        shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    if "--update" in sys.argv:
+        update_golden()
+    else:
+        unittest.main()

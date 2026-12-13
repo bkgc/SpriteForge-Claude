@@ -1,0 +1,328 @@
+{
+ "name": "props",
+ "size": [
+  256,
+  160
+ ],
+ "scale": 1,
+ "palette": {
+  "$base": "forge"
+ },
+ "parts": [
+  {
+   "id": "all",
+   "shapes": [
+    {
+     "type": "ground",
+     "box": [
+      0,
+      0,
+      255,
+      159
+     ],
+     "ramp": [
+      "g1",
+      "g2",
+      "g3"
+     ],
+     "patch": 28,
+     "seed": 4
+    },
+    {
+     "type": "decor",
+     "kind": "tuft",
+     "box": [
+      0,
+      0,
+      255,
+      159
+     ],
+     "count": 70,
+     "spacing": 9,
+     "seed": 3,
+     "colors": [
+      "g1",
+      "g3"
+     ]
+    },
+    {
+     "type": "decor",
+     "kind": "flower",
+     "box": [
+      0,
+      0,
+      255,
+      159
+     ],
+     "count": 25,
+     "spacing": 14,
+     "seed": 5,
+     "colors": [
+      "o2",
+      "wh"
+     ]
+    },
+    {
+     "type": "masonry",
+     "kind": "flagstone",
+     "box": [
+      4,
+      100,
+      80,
+      150
+     ],
+     "size": [
+      8,
+      8
+     ],
+     "ramp": [
+      "s1",
+      "s3",
+      "s4",
+      "s2"
+     ],
+     "mortar": null,
+     "missing": 0.12,
+     "seed": 2
+    },
+    {
+     "type": "masonry",
+     "kind": "blocks",
+     "box": [
+      90,
+      96,
+      170,
+      124
+     ],
+     "size": [
+      10,
+      6
+     ],
+     "ramp": [
+      "s1",
+      "s2",
+      "s3",
+      "s2"
+     ],
+     "mortar": "s0",
+     "seed": 4,
+     "moss": "g1"
+    },
+    {
+     "type": "masonry",
+     "kind": "shingles",
+     "box": [
+      180,
+      96,
+      250,
+      122
+     ],
+     "size": [
+      6,
+      4
+     ],
+     "ramp": [
+      "r0",
+      "r2",
+      "r3",
+      "r1"
+     ],
+     "seed": 1
+    },
+    {
+     "type": "masonry",
+     "kind": "planks",
+     "box": [
+      180,
+      126,
+      250,
+      150
+     ],
+     "size": [
+      5,
+      5
+     ],
+     "ramp": [
+      "w0",
+      "w2",
+      "w3",
+      "w1"
+     ],
+     "seed": 1,
+     "dir": "h"
+    },
+    {
+     "type": "window",
+     "box": [
+      96,
+      130,
+      108,
+      142
+     ],
+     "frame": [
+      "w0",
+      "w2",
+      "w3"
+     ],
+     "glass": [
+      "a1",
+      "a3"
+     ]
+    },
+    {
+     "type": "door",
+     "box": [
+      120,
+      128,
+      132,
+      150
+     ],
+     "wood": [
+      "w0",
+      "w1",
+      "w2",
+      "w3"
+     ],
+     "arch": true,
+     "knob": "o2",
+     "metal": "m1"
+    },
+    {
+     "type": "tree",
+     "base": [
+      34,
+      76
+     ],
+     "r": 18,
+     "height": 14,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "trunk": [
+      "w0",
+      "n1",
+      "n3"
+     ],
+     "shadow": "shadow",
+     "seed": 3
+    },
+    {
+     "type": "tree",
+     "base": [
+      84,
+      80
+     ],
+     "kind": "pine",
+     "r": 13,
+     "height": 10,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "trunk": [
+      "w0",
+      "w1",
+      "w2"
+     ],
+     "shadow": "shadow",
+     "seed": 5
+    },
+    {
+     "type": "tree",
+     "base": [
+      122,
+      78
+     ],
+     "kind": "bush",
+     "r": 10,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "shadow": "shadow",
+     "seed": 8
+    },
+    {
+     "type": "rock",
+     "center": [
+      160,
+      66
+     ],
+     "r": 14,
+     "ramp": [
+      "ink",
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "seed": 3,
+     "cracks": 1
+    },
+    {
+     "type": "rock",
+     "center": [
+      195,
+      72
+     ],
+     "r": 7,
+     "ramp": [
+      "ink",
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "seed": 6
+    },
+    {
+     "type": "rock",
+     "center": [
+      225,
+      68
+     ],
+     "r": 10,
+     "ramp": [
+      "ink",
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "seed": 9,
+     "moss": "g3"
+    }
+   ]
+  }
+ ],
+ "animations": {
+  "idle": {
+   "frames": 1,
+   "tracks": {}
+  }
+ },
+ "background": {
+  "depth": 0,
+  "role": "prop",
+  "seamless": false
+ },
+ "unity": {
+  "ppu": 16,
+  "pivot": [
+   0,
+   0
+  ]
+ }
+}

@@ -1,0 +1,190 @@
+{
+  "name": "bar",
+  "size": [
+    48,
+    12
+  ],
+  "scale": 1,
+  "ui": {
+    "reference_resolution": [
+      480,
+      270
+    ],
+    "grid": 4
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "drop_shadow": {
+    "color": "0",
+    "offset": [
+      0,
+      1
+    ]
+  },
+  "nine_slice": [
+    4,
+    4,
+    4,
+    5
+  ],
+  "parts": [
+    {
+      "id": "frame",
+      "shapes": [
+        {
+          "type": "roundrect",
+          "box": [
+            1,
+            1,
+            46,
+            9
+          ],
+          "radius": 1,
+          "fill": "f"
+        },
+        {
+          "type": "rect",
+          "box": [
+            2,
+            2,
+            45,
+            2
+          ],
+          "fill": "e"
+        },
+        {
+          "type": "rect",
+          "box": [
+            3,
+            3,
+            44,
+            7
+          ],
+          "fill": "0"
+        }
+      ]
+    },
+    {
+      "id": "trail",
+      "pivot": [
+        3,
+        5
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            3,
+            3,
+            44,
+            7
+          ],
+          "fill": "4"
+        }
+      ]
+    },
+    {
+      "id": "fill",
+      "pivot": [
+        3,
+        5
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            3,
+            3,
+            44,
+            7
+          ],
+          "fill": "2"
+        },
+        {
+          "type": "rect",
+          "box": [
+            3,
+            3,
+            44,
+            3
+          ],
+          "fill": "3"
+        },
+        {
+          "type": "rect",
+          "box": [
+            3,
+            7,
+            44,
+            7
+          ],
+          "fill": "1"
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "frame": {
+      "frames": 1,
+      "tracks": {
+        "trail": {
+          "visible": 0
+        },
+        "fill": {
+          "visible": 0
+        }
+      }
+    },
+    "demo_damage": {
+      "frames": 10,
+      "fps": 12,
+      "loop": true,
+      "durations": [
+        500,
+        60,
+        60,
+        80,
+        80,
+        80,
+        80,
+        80,
+        500,
+        60
+      ],
+      "tracks": {
+        "fill": {
+          "sx": [
+            1,
+            0.55,
+            0.55,
+            0.55,
+            0.55,
+            0.55,
+            0.55,
+            0.55,
+            0.55,
+            1
+          ]
+        },
+        "trail": {
+          "sx": [
+            1,
+            1,
+            1,
+            1,
+            0.9,
+            0.8,
+            0.7,
+            0.6,
+            0.55,
+            1
+          ]
+        }
+      }
+    }
+  }
+}

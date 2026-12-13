@@ -1,14 +1,88 @@
 {
   "name": "panel",
-  "size": [32, 32],
-  "scale": 4,
-  "palette": {"$base": "sweetie16"},
-  "outline": {"color": "0"},
-  "nine_slice": [7, 7, 7, 7],
+  "size": [
+    32,
+    32
+  ],
+  "scale": 1,
+  "ui": {
+    "reference_resolution": [
+      480,
+      270
+    ],
+    "grid": 4
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "outline": {
+    "color": "0"
+  },
+  "drop_shadow": {
+    "color": "0",
+    "offset": [
+      0,
+      1
+    ]
+  },
+  "nine_slice": [
+    7,
+    7,
+    7,
+    8
+  ],
   "parts": [
-    {"id": "frame", "shapes": [
-      {"type": "bevel", "box": [1, 1, 30, 30], "radius": 3, "fill": "f", "light": "e", "dark": "0", "size": 1},
-      {"type": "rect", "box": [5, 5, 26, 26], "fill": "f", "stroke": "0"},
-      {"type": "points", "points": [[3, 3], [28, 3], [3, 28], [28, 28]], "fill": "4"}]}
+    {
+      "id": "frame",
+      "shapes": [
+        {
+          "type": "bevel",
+          "box": [
+            1,
+            1,
+            30,
+            29
+          ],
+          "radius": 3,
+          "fill": "f",
+          "light": "e",
+          "dark": "0",
+          "size": 1
+        },
+        {
+          "type": "rect",
+          "box": [
+            5,
+            5,
+            26,
+            25
+          ],
+          "fill": "f",
+          "stroke": "0"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              3,
+              3
+            ],
+            [
+              28,
+              3
+            ],
+            [
+              3,
+              27
+            ],
+            [
+              28,
+              27
+            ]
+          ],
+          "fill": "4"
+        }
+      ]
+    }
   ]
 }

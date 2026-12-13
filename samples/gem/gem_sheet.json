@@ -163,6 +163,7 @@
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "gem_sheet.png",
     "size": {
       "w": 2048,
@@ -191,6 +192,13 @@
         "loop": true,
         "row": 1
       }
-    ]
+    ],
+    "unity": {
+      "ppu": 256,
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    }
   }
 }

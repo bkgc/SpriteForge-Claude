@@ -5,11 +5,23 @@
     32
   ],
   "scale": 1,
+  "character": {
+    "genre": "platformer",
+    "role": "enemy"
+  },
   "palette": {
     "$base": "sweetie16"
   },
   "outline": {
-    "color": "0"
+    "color": "0",
+    "mode": "selout"
+  },
+  "unity": {
+    "ppu": 32,
+    "pivot": [
+      0.5,
+      0.06
+    ]
   },
   "parts": [
     {
@@ -198,7 +210,20 @@
             1
           ]
         }
-      }
+      },
+      "durations": [
+        160,
+        60,
+        60,
+        80,
+        140,
+        70,
+        60,
+        160
+      ]
     }
+  },
+  "effects": {
+    "flash": "c"
   }
 }

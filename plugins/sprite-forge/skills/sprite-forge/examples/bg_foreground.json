@@ -1,0 +1,71 @@
+{
+  "name": "forest_foreground",
+  "size": [
+    256,
+    144
+  ],
+  "scale": 1,
+  "background": {
+    "depth": -0.4,
+    "role": "foreground",
+    "scene": "forest"
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "bushes",
+      "shapes": [
+        {
+          "type": "ridge",
+          "base": 138,
+          "amp": 5,
+          "seed": 12,
+          "octaves": [
+            [
+              2,
+              1
+            ],
+            [
+              5,
+              0.6
+            ],
+            [
+              11,
+              0.3
+            ]
+          ],
+          "fill": "0",
+          "trees": {
+            "spacing": 44,
+            "jitter": 10,
+            "height": [
+              16,
+              22
+            ],
+            "width": [
+              16,
+              22
+            ],
+            "shape": "round",
+            "seed": 4
+          }
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "idle": {
+      "frames": 1,
+      "tracks": {}
+    }
+  }
+}

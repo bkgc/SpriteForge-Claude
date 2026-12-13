@@ -1,0 +1,241 @@
+{
+  "frames": [
+    {
+      "filename": "topdown_hero_idle_down_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_down_0",
+      "frame": {
+        "x": 0,
+        "y": 54,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_down_1",
+      "frame": {
+        "x": 54,
+        "y": 54,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_down_2",
+      "frame": {
+        "x": 108,
+        "y": 54,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_down_3",
+      "frame": {
+        "x": 162,
+        "y": 54,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_up_0",
+      "frame": {
+        "x": 0,
+        "y": 108,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_up_1",
+      "frame": {
+        "x": 54,
+        "y": 108,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_up_2",
+      "frame": {
+        "x": 108,
+        "y": 108,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_up_3",
+      "frame": {
+        "x": 162,
+        "y": 108,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_right_0",
+      "frame": {
+        "x": 0,
+        "y": 162,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_right_1",
+      "frame": {
+        "x": 54,
+        "y": 162,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_right_2",
+      "frame": {
+        "x": 108,
+        "y": 162,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_right_3",
+      "frame": {
+        "x": 162,
+        "y": 162,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_left_0",
+      "frame": {
+        "x": 0,
+        "y": 216,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_left_1",
+      "frame": {
+        "x": 54,
+        "y": 216,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_left_2",
+      "frame": {
+        "x": 108,
+        "y": 216,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    },
+    {
+      "filename": "topdown_hero_walk_left_3",
+      "frame": {
+        "x": 162,
+        "y": 216,
+        "w": 54,
+        "h": 54
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "topdown_hero_sheet.png",
+    "size": {
+      "w": 216,
+      "h": 270
+    },
+    "cell": {
+      "w": 54,
+      "h": 54
+    },
+    "frameTags": [
+      {
+        "name": "idle_down",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "walk_down",
+        "from": 1,
+        "to": 4,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "walk_up",
+        "from": 5,
+        "to": 8,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 2
+      },
+      {
+        "name": "walk_right",
+        "from": 9,
+        "to": 12,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 3
+      },
+      {
+        "name": "walk_left",
+        "from": 13,
+        "to": 16,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 4
+      }
+    ],
+    "unity": {
+      "ppu": 48,
+      "pivot": [
+        0.5,
+        0.1
+      ]
+    }
+  }
+}

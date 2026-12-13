@@ -1,0 +1,141 @@
+{
+  "name": "forest_near",
+  "size": [
+    256,
+    144
+  ],
+  "scale": 1,
+  "background": {
+    "depth": 0.2,
+    "scene": "forest",
+    "haze": {
+      "color": "e",
+      "amount": 0.1
+    }
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "trees",
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "ridge",
+              "base": 118,
+              "amp": 3,
+              "seed": 8,
+              "fill": "7",
+              "highlight": "6",
+              "highlight_every": 1,
+              "trees": {
+                "spacing": 13,
+                "jitter": 3,
+                "height": [
+                  18,
+                  26
+                ],
+                "width": [
+                  15,
+                  21
+                ],
+                "shape": "round",
+                "seed": 8,
+                "sway": 0,
+                "fill": "7"
+              }
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "ridge",
+              "base": 118,
+              "amp": 3,
+              "seed": 8,
+              "fill": "7",
+              "highlight": "6",
+              "highlight_every": 1,
+              "trees": {
+                "spacing": 13,
+                "jitter": 3,
+                "height": [
+                  18,
+                  26
+                ],
+                "width": [
+                  15,
+                  21
+                ],
+                "shape": "round",
+                "seed": 8,
+                "sway": 1,
+                "fill": "7"
+              }
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "ridge",
+              "base": 118,
+              "amp": 3,
+              "seed": 8,
+              "fill": "7",
+              "highlight": "6",
+              "highlight_every": 1,
+              "trees": {
+                "spacing": 13,
+                "jitter": 3,
+                "height": [
+                  18,
+                  26
+                ],
+                "width": [
+                  15,
+                  21
+                ],
+                "shape": "round",
+                "seed": 8,
+                "sway": -1,
+                "fill": "7"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "breeze": {
+      "frames": 4,
+      "durations": [
+        250,
+        250,
+        250,
+        250
+      ],
+      "tracks": {
+        "trees": {
+          "variant": [
+            0,
+            1,
+            0,
+            2
+          ]
+        }
+      }
+    }
+  }
+}

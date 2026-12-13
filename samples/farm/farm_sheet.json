@@ -1,0 +1,50 @@
+{
+  "frames": [
+    {
+      "filename": "farm_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 192
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "farm_sheet.png",
+    "size": {
+      "w": 256,
+      "h": 192
+    },
+    "cell": {
+      "w": 256,
+      "h": 192
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      }
+    ],
+    "background": {
+      "depth": 0,
+      "role": "prop",
+      "seamless": false
+    },
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0,
+        0
+      ]
+    }
+  }
+}

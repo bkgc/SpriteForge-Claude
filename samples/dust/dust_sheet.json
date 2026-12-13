@@ -1,0 +1,100 @@
+{
+  "frames": [
+    {
+      "filename": "dust_puff_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 44,
+        "h": 18
+      },
+      "duration": 40
+    },
+    {
+      "filename": "dust_puff_1",
+      "frame": {
+        "x": 44,
+        "y": 0,
+        "w": 44,
+        "h": 18
+      },
+      "duration": 50
+    },
+    {
+      "filename": "dust_puff_2",
+      "frame": {
+        "x": 88,
+        "y": 0,
+        "w": 44,
+        "h": 18
+      },
+      "duration": 70
+    },
+    {
+      "filename": "dust_puff_3",
+      "frame": {
+        "x": 132,
+        "y": 0,
+        "w": 44,
+        "h": 18
+      },
+      "duration": 90
+    },
+    {
+      "filename": "dust_puff_4",
+      "frame": {
+        "x": 176,
+        "y": 0,
+        "w": 44,
+        "h": 18
+      },
+      "duration": 110
+    },
+    {
+      "filename": "dust_puff_5",
+      "frame": {
+        "x": 220,
+        "y": 0,
+        "w": 44,
+        "h": 18
+      },
+      "duration": 130
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "dust_sheet.png",
+    "size": {
+      "w": 264,
+      "h": 18
+    },
+    "cell": {
+      "w": 44,
+      "h": 18
+    },
+    "frameTags": [
+      {
+        "name": "puff",
+        "from": 0,
+        "to": 5,
+        "direction": "forward",
+        "fps": 8,
+        "loop": false,
+        "row": 0
+      }
+    ],
+    "vfx": {
+      "blend": "normal",
+      "layer": "back",
+      "hollow": false
+    },
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.1
+      ]
+    }
+  }
+}

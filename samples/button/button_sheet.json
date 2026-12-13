@@ -5,8 +5,8 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 128,
-        "h": 64
+        "w": 32,
+        "h": 16
       },
       "duration": 125
     },
@@ -14,9 +14,9 @@
       "filename": "button_hover_0",
       "frame": {
         "x": 0,
-        "y": 64,
-        "w": 128,
-        "h": 64
+        "y": 16,
+        "w": 32,
+        "h": 16
       },
       "duration": 125
     },
@@ -24,9 +24,9 @@
       "filename": "button_pressed_0",
       "frame": {
         "x": 0,
-        "y": 128,
-        "w": 128,
-        "h": 64
+        "y": 32,
+        "w": 32,
+        "h": 16
       },
       "duration": 125
     },
@@ -34,23 +34,104 @@
       "filename": "button_disabled_0",
       "frame": {
         "x": 0,
-        "y": 192,
-        "w": 128,
-        "h": 64
+        "y": 48,
+        "w": 32,
+        "h": 16
       },
       "duration": 125
+    },
+    {
+      "filename": "button_shine_0",
+      "frame": {
+        "x": 0,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_1",
+      "frame": {
+        "x": 32,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_2",
+      "frame": {
+        "x": 64,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_3",
+      "frame": {
+        "x": 96,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_4",
+      "frame": {
+        "x": 128,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_5",
+      "frame": {
+        "x": 160,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_6",
+      "frame": {
+        "x": 192,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 33
+    },
+    {
+      "filename": "button_shine_7",
+      "frame": {
+        "x": 224,
+        "y": 64,
+        "w": 32,
+        "h": 16
+      },
+      "duration": 1500
     }
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "button_sheet.png",
     "size": {
-      "w": 128,
-      "h": 256
+      "w": 256,
+      "h": 80
     },
     "cell": {
-      "w": 128,
-      "h": 64
+      "w": 32,
+      "h": 16
     },
     "frameTags": [
       {
@@ -88,25 +169,41 @@
         "fps": 8,
         "loop": true,
         "row": 3
+      },
+      {
+        "name": "shine",
+        "from": 4,
+        "to": 11,
+        "direction": "forward",
+        "fps": 30,
+        "loop": true,
+        "row": 4
       }
     ],
     "nine_slice": {
-      "left": 16,
-      "top": 16,
-      "right": 16,
-      "bottom": 20
+      "left": 4,
+      "top": 4,
+      "right": 4,
+      "bottom": 5
     },
     "unity_border_LBRT": [
-      16,
-      20,
-      16,
-      16
+      4,
+      5,
+      4,
+      4
     ],
     "godot_patch_margins": {
-      "left": 16,
-      "top": 16,
-      "right": 16,
-      "bottom": 20
+      "left": 4,
+      "top": 4,
+      "right": 4,
+      "bottom": 5
+    },
+    "ui": {
+      "reference_resolution": [
+        480,
+        270
+      ],
+      "grid": 4
     }
   }
 }

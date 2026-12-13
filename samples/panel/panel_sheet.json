@@ -5,22 +5,23 @@
       "frame": {
         "x": 0,
         "y": 0,
-        "w": 128,
-        "h": 128
+        "w": 32,
+        "h": 32
       },
       "duration": 1000
     }
   ],
   "meta": {
     "app": "SpriteForge",
+    "version": "0.3.0",
     "image": "panel_sheet.png",
     "size": {
-      "w": 128,
-      "h": 128
+      "w": 32,
+      "h": 32
     },
     "cell": {
-      "w": 128,
-      "h": 128
+      "w": 32,
+      "h": 32
     },
     "frameTags": [
       {
@@ -34,22 +35,29 @@
       }
     ],
     "nine_slice": {
-      "left": 28,
-      "top": 28,
-      "right": 28,
-      "bottom": 28
+      "left": 7,
+      "top": 7,
+      "right": 7,
+      "bottom": 8
     },
     "unity_border_LBRT": [
-      28,
-      28,
-      28,
-      28
+      7,
+      8,
+      7,
+      7
     ],
     "godot_patch_margins": {
-      "left": 28,
-      "top": 28,
-      "right": 28,
-      "bottom": 28
+      "left": 7,
+      "top": 7,
+      "right": 7,
+      "bottom": 8
+    },
+    "ui": {
+      "reference_resolution": [
+        480,
+        270
+      ],
+      "grid": 4
     }
   }
 }
