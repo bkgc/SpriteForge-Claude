@@ -6,19 +6,11 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 
 ![Hero attack](samples/hero/hero_attack.gif) ![Hero run](samples/hero/hero_run.gif) ![Top-down walk](samples/topdown_hero/topdown_hero_walk_down.gif) ![Slime jump](samples/slime/slime_jump.gif) ![Potion](samples/potion/potion_idle.gif) ![Gem spin, 256px](samples/gem/gem_spin.gif)
 
+![A living city at night: buildings built from pieces, windows switching, lamps and traffic lights](samples/scenery_city_night_alive.gif)
+
 ![Hero colour variants, hit flash and silhouette](samples/hero_variants.png)
 
 ![47-tile autotile tileset with an autotiled demo map](samples/grass/grass_preview.png)
-
-![Interior room builder: walls, floors, room border autotile and furniture, exported at 16, 32 and 48 px](samples/interior_home.png)
-
-![Scenery kit: terrain themes, background layers, platforms, props and items, by day and by night](samples/scenery_kit.png)
-
-![Actors drawn by code: an 8-direction hero, a side-view party, the mushroom enemy, eight animals and UI portraits](samples/actor_kit.png)
-
-![UI kit from one spec: button states, icon buttons, toggles, bars, glow frames, panels, gems, badges and spinners](samples/ui_kit.png)
-
-![Magic VFX from one spec: spinning nova, flame flare, vortex, portal, holy bolt and light pillar, each in every element](samples/magic_vfx.png)
 
 ![VFX: explosion, fire loop, slash, hit spark and dust](samples/vfx_overview.png)
 
@@ -56,6 +48,111 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Professional pixel-art rules built in**: Claude follows a checklist (silhouette, limited palette, hue shifting, a consistent outline rule, no doubles or pillow shading, anticipation, timing with holds, smear frames, follow-through, constant volume, safety margin and a fixed pivot), and `lint` measures what can be measured on every render.
 - **Self-review**: every render also produces a zoomed preview that Claude inspects before handing the art over.
 
+## Whole kits from one spec
+
+Six generator blocks draw a complete, consistent kit from a few lines of JSON. No `size` or `parts` needed, and the palette defaults to `forge`. Each block is documented in [`spec-format.md`](plugins/sprite-forge/skills/sprite-forge/references/spec-format.md), and each example below is in [`examples/`](plugins/sprite-forge/skills/sprite-forge/examples).
+
+### Interiors (`interior`)
+
+Walls with trims and baseboards, seamless floors, a room-border autotile and 28 kinds of furniture in a 3/4 top-down view. Designed on a 16 px grid and exported at 16, 32 and 48 px. Unity gets named sprites with bottom pivots and a **Rule Tile** for every floor, wall and border.
+
+```json
+{"name": "home", "palette": "forge", "interior": {
+  "export_scales": [1, 2, 3],
+  "walls":  {"cream": {"pattern": "panel", "ramp": ["n0", "n1", "n2", "n3"], "rows": 2, "variants": 2}},
+  "floors": {"oak":   {"pattern": "planks", "ramp": ["d0", "d1", "d2", "d3"], "variants": 2},
+             "tiles": {"pattern": "checker", "ramp": ["m1", "m2", "m3", "m4"]}},
+  "props":  {"bed": {"kind": "double_bed"}, "bookshelf": {}, "plant": {}, "window": {}, "rug": {}}
+}}
+```
+
+![Interior room builder: walls, floors, room border autotile and furniture, exported at 16, 32 and 48 px](samples/interior_home.png)
+
+### Scenery: terrain, backgrounds, city, props and items (`scenery`)
+
+- **Terrain**: side-view autotiles in nine themes (spring, summer, autumn, winter, lava, ice, desert, dungeon, industrial, or your own) from one shared layout, with rounded-corner versions, platforms, pillars and a bridge; top-down dirt, sand, water, plateau and stone patches. Every set is a 47-tile autotile with a Rule Tile.
+- **Parallax backgrounds**: a dithered sky, darker or tinted background copies of every terrain set, a seamless far tile, skyline layers and a foreground silhouette. Each layer carries its depth, so Unity builds a pixel-snapped parallax prefab.
+- **City**: skylines assembled from separately drawn buildings, modular facades (brick, glass, wood, panel, stone, stucco) and street props (lamp, traffic light, sign, bin, hydrant, bench, cone…).
+- **27 props**: trees, bushes, rocks, mushrooms, flowers, vines and chains, barrels, crates, torches, chests and more, with pivots at the feet.
+- **Alive**: trees and grass sway, vines and chains swing, torches flicker, lamps buzz, traffic lights cycle and night windows switch on and off. Each living prop gets its own looping clip, and the demo scene is also written as a GIF.
+- **Item icons**: 18 base shapes (sword, axe, pickaxe, shield, helmet, armor, ring, potion, book, chest, gem, key, bow, staff, scroll, apple, bread, meat) in material tiers that share the exact silhouette, plus coin and gem pickup loops.
+- **Day and night**: `night` writes every output again, darker and cooler, with lamps, windows, torches and lava kept bright.
+
+```json
+{"name": "town", "palette": "forge", "scenery": {
+  "export_scales": [1, 2, 3],
+  "side": {"themes": ["spring", "industrial"], "curves": true, "platforms": true,
+           "background": [{"name": "bg", "darken": 0.5}], "far": true},
+  "sky": {"ramp": ["p1", "p2", "c2", "c3"], "night_ramp": ["ink", "b0", "p0", "p1"]},
+  "skyline": {"layers": 3, "pieces": 6},
+  "facades": ["brick", "glass"],
+  "props": ["pine", "lamp", "traffic_light", "torch", "bench"],
+  "items": {"sword": ["wood", "iron", "gold"], "potion": ["red", "blue"]},
+  "pickups": ["coin", "gem"],
+  "night": true
+}}
+```
+
+![Scenery kit: terrain themes, background layers, platforms, props and items, by day and by night](samples/scenery_kit.png)
+
+![A living platformer scene: swaying trees, grass and flowers, flickering torches and swinging chains](samples/scenery_meadow_alive.gif)
+
+![Item icons: 18 shapes in material tiers that share one silhouette](samples/item_icons.png)
+
+### Characters, enemies and animals (`actor`)
+
+Humanoids in side view (with mirrored left versions) or 4 / 8 top-down directions, with hair, hats, eight weapons, shield and cape; seven animals (bunny, bird, boar, fox, deer, wolf, bear) with colour variants and a special move; and a mushroom enemy with stun. Each action has its own frame count, with anticipation, smears, hit events and two kinds of death. You get synced shadow, hit-flash and stun-star sheets, projectiles for casters and archers, strips named per action and direction, grids, GIFs and UI portraits.
+
+```json
+{"name": "hero8", "actor": {
+  "view": "topdown", "directions": 8,
+  "hair": "short", "weapon": "sword",
+  "actions": {"idle": 6, "walk": 8, "run": 8, "attack": 6, "hurt": 3, "death": 8},
+  "shadow": "separate", "naming": "action_Direction"
+}}
+```
+
+Side view: `"view": "side", "mirror": true`. Enemies and animals: `{"kind": "mushroom"}` or `{"kind": "animal", "species": "wolf"}`. A list of actors makes a whole party in one spec.
+
+![Actors drawn by code: an 8-direction hero, a side-view party, the mushroom enemy, eight animals and UI portraits](samples/actor_kit.png)
+
+### UI kits (`uikit`)
+
+Pill, icon and round buttons in normal, hover, pressed and disabled states; toggles with switch clips, checkboxes and radios; slanted or capsule bars with fills and pre-filled levels; glowing 9-slice frames and panels; gems, shields, winged badges, stars, hearts, LEDs and loading spinners. Everything shares one material and colour system and is drawn at 1x. Unity gets the atlas sliced with a 9-slice border per sprite.
+
+```json
+{"name": "scifi_ui", "palette": "forge", "uikit": {
+  "materials": ["steel", "dark", "bronze"],
+  "colors": ["red", "yellow", "blue", "green"],
+  "bars": {"length": 48, "style": "slant", "levels": [100, 75, 50, 25, 0]},
+  "spinners": {"list": ["segments", "petals", "dots"]}
+}}
+```
+
+![UI kit from one spec: button states, icon buttons, toggles, bars, glow frames, panels, gems, badges and spinners](samples/ui_kit.png)
+
+### Magic VFX in every element (`magic`)
+
+Each spell is drawn once and recoloured into fire, arcane, ice, nature, earth, wind, spirit, blood and void (plus holy, lightning, poison or your own 6-colour ramps), so every element shares timing and silhouette. One-shots (spinning nova, flame flare, light pillar) build up, peak and dissipate in about 16 frames, with one Unity clip per element. Vortex, portal and projectile have an intro, a seamless loop and an end or impact: Unity chains the intro into the loop and builds an additive prefab you spawn by element.
+
+```json
+{"name": "spells", "magic": {
+  "elements": ["fire", "arcane", "ice", "nature", "earth", "wind", "spirit", "blood", "void"],
+  "effects": [
+    {"id": "nova", "style": "pinwheel"},
+    {"id": "vortex", "style": "vortex"},
+    {"id": "bolt", "style": "projectile", "elements": ["holy", "fire", "ice"]}
+  ]
+}}
+```
+
+![Magic VFX from one spec: spinning nova, flame flare, vortex, portal, holy bolt and light pillar, each in every element](samples/magic_vfx.png)
+
+### Two rules for every scene
+
+- **Built from pieces, like a kit.** Scenes and backgrounds are never painted as one flat picture. Each element (a building, a tree, a lamp, a platform end) is drawn on its own with full detail, then the scene is assembled from those pieces. You can reuse and rearrange every piece in the engine, and the finish looks more professional.
+- **Alive where it makes sense.** Scenery and objects get subtle, slow loops: swaying plants, flickering lights, blinking windows. `"animate": false` turns it off for a kit or for one prop.
+
 ## Requirements
 
 - Claude Code
@@ -89,6 +186,11 @@ Ask in plain language, or use the command:
 /sprite-forge:sprite six 16px inventory icons: sword, shield, potion, key, scroll, gem
 /sprite-forge:sprite a 32px knight from the humanoid rig with red and green team variants and a hit flash
 /sprite-forge:sprite a 16px sand-and-water autotile tileset
+/sprite-forge:sprite a cozy house interior kit at 16, 32 and 48 px
+/sprite-forge:sprite a night city platformer kit with animated lamps and traffic lights
+/sprite-forge:sprite an 8-direction top-down knight with walk, attack and death
+/sprite-forge:sprite a sci-fi UI kit with buttons, bars and loading spinners
+/sprite-forge:sprite a vortex spell and a projectile in all nine elements
 ```
 
 Output for a sprite named `button`:
@@ -115,6 +217,8 @@ or copy [`SpriteForgeImporter.cs`](plugins/sprite-forge/skills/sprite-forge/unit
 - Each animation becomes an AnimationClip (fps, loop) in `<name>_Animations/`, plus an Animator Controller with one state per clip.
 - UI state PNGs get their 9-slice border and Full Rect mesh: set the `Image` to *Sliced* and use *Sprite Swap* on the Button.
 - Tilesets are sliced into 47 named tiles (`<name>_tile_<index>_m<mask>`).
+- Kit atlases (`<name>_<size>_atlas.png`) are sliced into named sprites with their own pivots and 9-slice borders; with *2D Tilemap Extras* installed, floors, walls, borders and terrain sets also get **Rule Tiles**.
+- Living props and skyline layers get a looping AnimationClip each; phased magic sheets chain `<element>_initial` into `<element>_loop`, and `SpriteForgeVFX.Spawn(prefab, position, element)` plays a spell in any element.
 - VFX specs get `<name>_VFX.prefab` (additive material for light/fire/magic, GroundFX/VFX sorting layer, a player that plays once and cleans up); *Tools → SpriteForge → VFX* creates pixel spark particle systems.
 - Background specs get `<name>_BG.prefab` (pixel-snapped parallax, endless repeat, sorted by depth); *Tools → SpriteForge → Backgrounds* sets up a Pixel Perfect Camera and ambient particles, and *Tools → SpriteForge → Create Sorting Layers* adds Background < GroundFX < Characters < VFX < Foreground.
 - UI: *Tools → SpriteForge → UI → Setup Pixel-Perfect Canvas* (480×270 and other presets) configures the Canvas Scaler + Pixel Perfect, and *Create Sprite Atlas From Selected Folder* packs your UI with Point filtering and no compression. Runtime components: `SpriteForgeBar` (health bar with damage trail), `SpriteForgeUITransition` (snappy pixel-stepped open/close) and `SpriteForgeBob` (1px bob/blink for cursors and notifications).
@@ -175,7 +279,19 @@ tests/                                   unit tests + golden image hashes
 
 ## Español
 
-SpriteForge es un plugin para Claude Code que crea y anima sprites de pixel art, UI de juegos (botones con estados, paneles 9-slice, iconos, texto con acentos) y tilesets con autotile de hasta 256×256, todo en local y sin claves de API. Incluye personajes con rig completo, rotación RotSprite, variantes de color y destello de daño, sombreado con rampas y tramado, conversión de imágenes a pixel art y un importador para Unity que corta los sprites y crea las animaciones. Instálalo con `/plugin marketplace add bkgc/SpriteForge-Claude` y `/plugin install sprite-forge@sprite-forge-marketplace`, y pídele a Claude lo que necesites, por ejemplo: *"un slime de 32px con animación idle y salto"*.
+SpriteForge es un plugin para Claude Code que crea y anima sprites de pixel art, UI de juegos (botones con estados, paneles 9-slice, iconos, texto con acentos) y tilesets con autotile de hasta 256×256, todo en local y sin claves de API. Incluye personajes con rig completo, rotación RotSprite, variantes de color y destello de daño, sombreado con rampas y tramado, conversión de imágenes a pixel art y un importador para Unity que corta los sprites y crea las animaciones.
+
+Con una sola especificación también arma kits completos:
+
+- **Interiores**: paredes, pisos, bordes con autotile y 28 muebles, a 16, 32 y 48 px, con Rule Tiles para Unity.
+- **Escenarios**: terreno de plataformas en nueve temas, fondos con parallax, cielo, ciudad con edificios hechos por piezas, fachadas, 27 objetos y versión de día y de noche.
+- **Escenarios con vida**: árboles y pasto que se mecen, antorchas que parpadean, faroles, semáforos y ventanas que se encienden y apagan.
+- **Iconos de ítems**: 18 formas (espada, escudo, poción, gema…) en niveles de material con la misma silueta.
+- **Personajes**: humanoides de vista lateral o de 4 y 8 direcciones, enemigos (hongo) y siete animales, con sombras, destello de daño y retratos.
+- **Kit de interfaz**: botones con estados, interruptores, barras, marcos 9-slice, insignias y cargadores.
+- **Efectos mágicos**: cada hechizo en nueve elementos, con inicio, bucle y final encadenados en Unity.
+
+Dos reglas guían cada escenario: se arma por piezas, cada una con su propio detalle, y donde tiene sentido se anima para que se sienta vivo. Instálalo con `/plugin marketplace add bkgc/SpriteForge-Claude` y `/plugin install sprite-forge@sprite-forge-marketplace`, y pídele a Claude lo que necesites, por ejemplo: *"un slime de 32px con animación idle y salto"*.
 
 ## License
 
