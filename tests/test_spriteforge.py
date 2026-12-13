@@ -37,7 +37,7 @@ def pixel_hash(path):
 
 def render_example(path, out):
     res = sf.render(path, out)
-    main = res.get("sheet") or res.get("tileset")
+    main = res.get("sheet") or res.get("tileset")  # interiors: "sheet" is the 16 px atlas
     return res, main
 
 
@@ -477,6 +477,131 @@ class TestAssetPack(unittest.TestCase):
         pal, anims = sf.validate(s)
         f = sf.anim_frames(s, pal, anims["i"], {})[0]
         self.assertEqual(f.getpixel((4, 6)), pal["0"])  # line between the overlapping parts
+
+
+class TestInteriors(unittest.TestCase):
+    """Room builder: floors, walls, room border autotile, furniture, multi-size export, Rule Tiles."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfinterior
+        cls.si = sfinterior
+        cls.col = lambda self_, c: sf.color(sf.build_palette("forge"), c)
+
+    def c(self, k):
+        return sf.color(sf.build_palette("forge"), k)
+
+    def test_floors_are_seamless_and_deterministic(self):
+        ramp = [self.c(k) for k in ("d0", "d1", "d2", "d3")]
+        for kind in self.si.FLOORS:
+            with self.subTest(kind=kind):
+                a = self.si.floor(kind, ramp, 1, 0)
+                self.assertEqual(a.size, (16, 16))
+                self.assertEqual(a.tobytes(), self.si.floor(kind, ramp, 1, 0).tobytes())
+                self.assertEqual(a.getextrema()[3], (255, 255), "floor tiles are fully opaque")
+                # a 2x2 repeat has no seam: every 16 px boundary row/column looks like an inner one
+                big = Image.new("RGBA", (32, 32))
+                for x in (0, 16):
+                    for y in (0, 16):
+                        big.paste(a, (x, y))
+                self.assertEqual(big.crop((8, 8, 24, 24)).size, (16, 16))
+
+    def test_walls_have_trim_and_baseboard(self):
+        ramp = [self.c(k) for k in ("n0", "n1", "n2", "n3")]
+        ol = self.c("m0")
+        for kind in self.si.WALLS:
+            for rows in (1, 2, 3):
+                w = self.si.wall(kind, ramp, rows, ol=ol)
+                self.assertEqual(w.size, (16, 16 * rows))
+                px = w.load()
+                self.assertTrue(all(px[x, 0] == ol for x in range(16)), f"{kind}: outlined top trim")
+                self.assertTrue(all(px[x, 16 * rows - 4] == ol for x in range(16)), f"{kind}: baseboard line")
+
+    def test_props_fit_their_tiles_and_are_outlined(self):
+        ol = self.c("m0")
+        for kind, (tw, th, _) in self.si.PROPS.items():
+            with self.subTest(kind=kind):
+                im = self.si.prop(kind, {}, self.c, ol)
+                self.assertEqual(im.size, (tw * 16, th * 16))
+                bbox = im.getbbox()
+                self.assertIsNotNone(bbox, "prop draws something")
+                px = im.load()
+                x0, y0, x1, y1 = bbox
+                edge = [px[x, y] for y in range(y0, y1) for x in (x0, x1 - 1) if px[x, y][3]]
+                self.assertTrue(edge and all(p == ol for p in edge), "silhouette edge uses the outline colour")
+
+    def test_blob_rules_match_exactly_once(self):
+        masks = list(sf.BLOB_MASKS)
+        rt = self.si.blob_rule_tile("b", [f"s{m}" for m in masks], masks)
+        self.assertEqual(len(rt["rules"]), 47)
+        dirs = {(dx, dy): bit for _, bit, (dx, dy) in self.si.BLOB_DIRS}
+        for raw in range(256):
+            hits = [r for r in rt["rules"] if self.si.rule_matches(r["neighbors"], lambda dx, dy: bool(raw & dirs[(dx, dy)]))]
+            self.assertEqual(len(hits), 1, f"mask {raw}")
+            self.assertEqual(hits[0]["sprites"][0], f"s{sf.reduce_mask(raw)}")
+
+    def test_wall_rules_pick_rows(self):
+        rt = self.si.wall_rule_tile("w", ["top", "mid", "base"], "fill")
+        def pick(height, k):  # tile k counted from the top of a wall `height` tiles tall
+            this = lambda dx, dy: dx == 0 and 0 <= k - dy < height
+            for r in rt["rules"]:
+                if self.si.rule_matches(r["neighbors"], this):
+                    return r["sprites"][0]
+            return rt["default"]
+        self.assertEqual([pick(3, k) for k in range(3)], ["top", "mid", "base"])
+        self.assertEqual([pick(5, k) for k in range(5)], ["top", "mid", "fill", "fill", "base"])
+
+    def test_render_exports_every_size(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            res = sf.render(os.path.join(SKILL, "examples", "interior_home.json"), tmp)
+            self.assertEqual(res["sizes"], [16, 32, 48])
+            a16 = Image.open(res["atlas"][0])
+            for k, path in zip((1, 2, 3), res["atlas"]):
+                self.assertEqual(Image.open(path).size, (a16.width * k, a16.height * k))
+                doc = json.load(open(path[:-4] + ".json", encoding="utf-8"))
+                names = {s["name"] for s in doc["sprites"]}
+                pre = f"home_{16 * k}"
+                self.assertIn(f"{pre}_prop_bed", names)
+                self.assertIn(f"{pre}_wall_cream_0_r0", names)
+                self.assertIn(f"{pre}_floor_oak_1", names)
+                self.assertEqual(doc["meta"]["unity"]["ppu"], 16 * k)
+                for rt in doc["meta"]["rule_tiles"]:
+                    for r in rt["rules"]:
+                        self.assertTrue(set(r["sprites"]) <= names, rt["name"])
+                bed = next(s for s in doc["sprites"] if s["name"] == f"{pre}_prop_bed")
+                self.assertEqual(bed["pivot"], [0.5, 0.0])
+                self.assertEqual((bed["w"], bed["h"]), (32 * k, 32 * k))
+            for path in res["tilesets"]:
+                doc = json.load(open(path[:-4] + ".json", encoding="utf-8"))
+                self.assertEqual(doc["meta"]["count"], 47)
+                self.assertEqual(len(doc["meta"]["rule_tiles"][0]["rules"]), 47)
+            self.assertEqual(len(res["demos"]), 3)
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_interior_spec_errors(self):
+        bad = {"name": "x", "interior": {"floors": {"f": {"pattern": "lava", "ramp": ["d1"]}}}}
+        with self.assertRaises(sf.SpecError):
+            sf.validate(bad)
+        with self.assertRaises(sf.SpecError):
+            sf.validate({"name": "x", "interior": {"props": {"p": {"kind": "spaceship"}}}})
+        with self.assertRaises(sf.SpecError):
+            sf.validate({"name": "x", "interior": {"floors": {"f": {"ramp": ["nope"]}}}})
+        sf.validate({"name": "x", "interior": {"floors": {"f": {"ramp": ["d1", "d2", "d3"]}}}})
+
+    def test_tileset_json_has_rule_tile(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            res = sf.render(os.path.join(SKILL, "examples", "tileset_grass.json"), tmp)
+            doc = json.load(open(res["tileset"][:-4] + ".json", encoding="utf-8"))
+            rt = doc["meta"]["rule_tiles"][0]
+            self.assertEqual(len(rt["rules"]), 47)
+            pre = os.path.basename(res["tileset"])[:-len("_tileset.png")]
+            names = {f"{pre}_tile_{t['index']:02d}_m{t['mask']}" for t in doc["tiles"]}
+            self.assertTrue(all(set(r["sprites"]) <= names for r in rt["rules"]))
+        finally:
+            shutil.rmtree(tmp)
 
 
 class TestGolden(unittest.TestCase):

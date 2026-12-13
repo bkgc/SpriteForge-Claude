@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Interior room builder** (`"interior"` spec block, `scripts/sfinterior.py`): walls (8 patterns, top trim, baseboard, 1-4 tiles tall, variants), seamless floors (9 patterns), a room border / ceiling 47-tile autotile and 28 furniture and decor kinds in a 3/4 top-down view with one outline colour and shared ramps. Designed on a 16 px grid and exported at every size in `export_scales` (16, 32, 48 px by default) as a named-sprite atlas, a border tileset and an autotiled demo room. New example `interior_home.json`.
+- **Unity Rule Tiles**: atlases and tilesets carry `meta.rule_tiles`; the new `SpriteForgeRuleTiles.cs` builds Rule Tile assets (floors random among variants, walls by row, borders by blob mask) when *2D Tilemap Extras* is installed. The importer slices `<name>_atlas.png` with per-sprite pivots.
+- Whole-sheet generator specs (`interior`, more to come) need no `size` or `parts` and default to the `forge` palette.
+
 ## 0.3.0
 - **Unity importer** (`unity/SpriteForgeImporter.cs`, `spriteforge.py install-unity <project>`): Point filter, no compression, slicing with stable sprite IDs, 9-slice borders, pivot and PPU from the spec, AnimationClips per animation plus an Animator Controller, sliced tilesets.
 - **RotSprite** rotation (default) for clean rotated pixel art; `"rotation": "nearest"` keeps the old behaviour.

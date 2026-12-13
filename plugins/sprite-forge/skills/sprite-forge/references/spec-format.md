@@ -148,7 +148,36 @@ The preview shows the first frame of every variant.
 {"name": "grass", "size": [32, 48], "scale": 2, "tileset": {"tile": 16, "columns": 8, "preview_background": "8"}, "parts": [...]}
 ```
 
-Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inner corners, rows 1–2 a 2×2 island. Output: `<name>_tileset.png` (47 blob tiles in `columns` columns), `<name>_tileset.json` with each tile's `mask` (N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; corners count only when both adjacent edges are set) and `meta.lookup` (any 8-neighbour mask 0–255 → tile index), and a preview with an autotiled demo map. Animations are ignored.
+Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inner corners, rows 1–2 a 2×2 island. Output: `<name>_tileset.png` (47 blob tiles in `columns` columns), `<name>_tileset.json` with each tile's `mask` (N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; corners count only when both adjacent edges are set) and `meta.lookup` (any 8-neighbour mask 0–255 → tile index), and a preview with an autotiled demo map. Animations are ignored. `meta.rule_tiles` holds a Unity Rule Tile definition (see *Interior block*).
+
+## Interior block
+
+A whole room-builder pack from one spec: walls, floors, the room border (ceiling) autotile and furniture, designed on a 16 px tile and exported at several sizes. No `size` or `parts` needed; the palette defaults to `forge`.
+
+```jsonc
+{"name": "home", "palette": "forge", "interior": {
+  "export_scales": [1, 2, 3],            // 16, 32 and 48 px tiles (nearest-neighbour upscales of the 16 px design)
+  "outline": "m0",                       // one outline colour for every prop and trim
+  "border": {"fill": "m1", "line": "m0", "shade": "m2", "inset": 3},   // room border / ceiling, 47-tile blob
+  "walls": {"cream": {"pattern": "panel", "ramp": ["n0","n1","n2","n3"], "accent": ["d0","d1","d2","d3"],
+                      "trim": ["m0","n3","n2"], "baseboard": ["m0","d1","d2","d3"], "rows": 2, "variants": 2}},
+  "floors": {"oak": {"pattern": "planks", "ramp": ["d0","d1","d2","d3"], "variants": 2}},
+  "props": {"bed": {"kind": "double_bed", "color": ["b0","b1","b2","b3"]}, "plant": {}},
+  "demo": true, "columns": 16
+}}
+```
+
+- `walls.<id>`: `pattern` plain | stripes | vstripes | dots | wood | panel | bricks | tiles; `ramp` (3-4 colours dark → light, required); optional `accent` (stripes, dots, panel), `trim`, `baseboard`, `rows` (1-4 tiles), `variants`, `seed`.
+- `floors.<id>`: `pattern` planks | herringbone | parquet | checker | tiles | bricks | stone | carpet | mosaic; `ramp` (required); optional `accent` (checker, mosaic), `variants`, `seed`. Every floor tile is seamless.
+- `props.<id>`: `kind` (defaults to the id) and colour ramps: `color` (cloth or body), `wood`, `metal`, `linen`, `glass`, `leaf`, `pot`, `books` (list of colours), `accent` (handles, frames), `frame`, `top`, `cloth` (tablecloth on a table); `seed` for bookshelves; `tiles: [w, h]` resizes a rug, shelf or counter. Sizes in tiles: bed 1×2, double_bed / sofa / table / desk / wardrobe / dresser / tv / bathtub 2×2, rug 3×2, window / shelf 2×1, nightstand / painting / clock / table_lamp / crate 1×1, the rest 1×2.
+
+Outputs for each export size `S` (16 × scale):
+
+- `<name>_<S>_atlas.png` + `.json`: `sprites[]` with `name`, `x`, `y`, `w`, `h`, `pivot` (props `[0.5, 0]`, tiles centred), `group` (floor / wall / prop), `set`, `variant`, `row` for wall rows, `kind` and `place` (floor or wall) for props; `meta.tile`, `meta.unity.ppu` (= S) and `meta.rule_tiles`. Sprite names: `<name>_<S>_floor_<id>_<v>`, `<name>_<S>_wall_<id>_<v>_r<row>` (row 0 = top trim), `<name>_<S>_wall_<id>_fill` (plain face for taller walls), `<name>_<S>_prop_<id>`.
+- `<name>_<S>_border_tileset.png` + `.json`: the 47-tile border in the tileset format, with its own Rule Tile.
+- `<name>_<S>_demo.png` (an autotiled two-room layout with the props) and `<name>_preview.png`.
+
+`meta.rule_tiles[]`: `{"name", "kind": "floor" | "wall" | "blob", "default", "rules": [{"sprites": [...], "output": "single" | "random", "neighbors": [dx, dy, type, ...]}]}` with Unity's tilemap axes (y up) and `type` 1 = This, 2 = NotThis. Floors pick randomly among their variants; walls use the top row where nothing is above, the baseboard row where nothing is below, rows in between counted from the top and the plain face for anything taller; the border uses one rule per blob mask.
 
 ## Image import
 

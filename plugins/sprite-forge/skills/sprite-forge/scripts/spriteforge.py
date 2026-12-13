@@ -1130,6 +1130,19 @@ def resolve_animations(spec):
     return {n: out[n] for n in raw}
 
 
+import sfinterior  # noqa: E402  (room builder + furniture)
+
+# whole-sheet generators: spec key -> (validate(spec, col), render(spec, col, out_dir, zoom, helpers)).
+# Their specs need no 'size' and their 'parts' may be empty.
+GENERATOR_BLOCKS = {
+    "interior": (sfinterior.validate_interior, sfinterior.render_interior),
+}
+
+
+def generator_block(spec):
+    return next((k for k in GENERATOR_BLOCKS if isinstance(spec, dict) and spec.get(k) is not None), None)
+
+
 def validate(spec):
     if not isinstance(spec, dict):
         raise SpecError("spec must be a JSON object")
@@ -1137,11 +1150,21 @@ def validate(spec):
     if not name or not all(c.isalnum() or c in "-_" for c in name):
         raise SpecError("'name' is required and may only use letters, digits, '-' and '_'")
     size = spec.get("size")
+    if generator_block(spec) and size is None:
+        size = spec["size"] = [16, 16]  # whole-sheet generators size their own pieces
     if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and v > 0 for v in size)):
         raise SpecError("'size' must be [width, height] in pixels")
     scale = spec.get("scale", 1)
     if not isinstance(scale, int) or scale < 1:
         raise SpecError("'scale' must be an integer >= 1")
+    gen = generator_block(spec)
+    if gen:
+        pal = build_palette(spec.get("palette", "forge"))  # generators draw with the forge ramps by default
+        try:
+            GENERATOR_BLOCKS[gen][0](spec, lambda c: color(pal, c))
+        except ValueError as e:
+            raise SpecError(str(e))
+        return pal, {}
     ts = spec.get("tileset")
     if ts:
         T = ts.get("tile") if isinstance(ts, dict) else None
@@ -1639,6 +1662,20 @@ DEMO_MAP = [
 ]
 
 
+def tileset_rule_tile(name, nv):
+    """Unity Rule Tile for a blob tileset; with variants each rule picks randomly among the alternates."""
+    n = len(BLOB_MASKS)
+    rt = sfinterior.blob_rule_tile(name, [f"{name}_tile_{j:02d}_m{m}" for j, m in enumerate(BLOB_MASKS)],
+                                   list(BLOB_MASKS))
+    if nv > 1:
+        for r in rt["rules"]:
+            j = next(j for j, m in enumerate(BLOB_MASKS) if r["sprites"][0].endswith(f"_m{m}") and
+                     r["sprites"][0] == f"{name}_tile_{j:02d}_m{m}")
+            r["sprites"] = [f"{name}_tile_{v * n + j:02d}_m{BLOB_MASKS[j]}" for v in range(nv)]
+            r["output"] = "random"
+    return rt
+
+
 def render_tileset(spec, pal, out_dir, zoom):
     name = spec["name"]
     T = spec["tileset"]["tile"]
@@ -1677,7 +1714,8 @@ def render_tileset(spec, pal, out_dir, zoom):
                             "tile": {"w": TS, "h": TS}, "columns": cols, "count": len(tiles),
                             "bitmask": "8-neighbour blob: N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; "
                                        "corner bits only count when both adjacent edges are set",
-                            "lookup": lookup, "variants": nv, "unity": spec.get("unity")}}, f, indent=2)
+                            "lookup": lookup, "variants": nv, "unity": spec.get("unity"),
+                            "rule_tiles": [tileset_rule_tile(name, nv)]}}, f, indent=2)
     # demo map preview
     grid = [[c == "#" for c in row] for row in DEMO_MAP]
     gh, gw = len(grid), len(grid[0])
@@ -2325,6 +2363,11 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     name = spec["name"]
     out_dir = out_dir or os.path.join(os.path.dirname(os.path.abspath(spec_path)), f"{name}_out")
     os.makedirs(out_dir, exist_ok=True)
+    gen = generator_block(spec)
+    if gen:
+        helpers = {"compose_blob_tile": compose_blob_tile, "BLOB_MASKS": BLOB_MASKS, "reduce_mask": reduce_mask,
+                   "VERSION": VERSION, "checkerboard": checkerboard, "write_sheet": write_sheet, "pal": pal}
+        return GENERATOR_BLOCKS[gen][1](spec, lambda c: color(pal, c), out_dir, zoom or 3, helpers)
     if spec.get("tileset"):
         T = spec["tileset"]["tile"] * spec.get("scale", 1)
         return render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
@@ -2583,6 +2626,9 @@ def main(argv=None):
             for sp in a.spec:
                 spec = load_spec(sp)
                 pal, anims = validate(spec)
+                if generator_block(spec):
+                    print(f"{sp}: {generator_block(spec)} generator (check the demo and the preview)")
+                    continue
                 if spec.get("tileset"):
                     hint = "" if spec["tileset"].get("variants", 1) > 1 else \
                         "; add \"variants\": 2-3 (alternate details) to break visible repetition"

@@ -14,7 +14,11 @@
 //   <name>_<state>.png (UI states, icons)  -> Sprite (Single), Point, no compression, 9-slice border,
 //                                             Full Rect mesh, pivot + PPU.
 //   <name>_tileset.png + .json             -> Sprite (Multiple) sliced into the 47 blob tiles,
-//                                             named <name>_tile_<index>_m<mask>.
+//                                             named <name>_tile_<index>_m<mask>, plus a Rule Tile
+//                                             (<name>_RuleTiles/) when the 2D Tilemap Extras package is present.
+//   <name>_atlas.png + <name>_atlas.json   -> Sprite (Multiple) sliced into named sprites (interiors: floors,
+//                                             wall rows, furniture with a bottom pivot) and Rule Tiles for
+//                                             every floor and wall (SpriteForgeRuleTiles.cs).
 // Menus: Tools > SpriteForge > Reimport SpriteForge Assets
 //        Tools > SpriteForge > UI > Setup Pixel-Perfect Canvas > 480x270 ... (Canvas Scaler + Pixel Perfect)
 //        Tools > SpriteForge > UI > Create Sprite Atlas From Selected Folder (Point, no compression)
@@ -56,11 +60,15 @@ namespace SpriteForge.EditorTools
         public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public SFUi ui; public SFVfx vfx;
         public SFBackground background;
         public string variant_of; public string layer_of; public string layer;
+        public SFRuleTile[] rule_tiles;
     }
     [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
-    [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFMeta meta; }
+    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; }
+    [Serializable] internal class SFRule { public string[] sprites; public string output; public int[] neighbors; }
+    [Serializable] internal class SFRuleTile { public string name; public string kind; public string @default; public SFRule[] rules; }
+    [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFSprite[] sprites; public SFMeta meta; }
 
-    internal enum SFKind { None, Sheet, Tileset, Single }
+    internal enum SFKind { None, Sheet, Tileset, Single, Atlas }
 
     internal class SFInfo
     {
@@ -87,7 +95,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -95,6 +103,18 @@ namespace SpriteForge.EditorTools
             string dir = Path.GetDirectoryName(assetPath) ?? "";
             string file = Path.GetFileNameWithoutExtension(assetPath);
             if (file.EndsWith("_preview", StringComparison.Ordinal)) return null;
+
+            if (file.EndsWith("_atlas", StringComparison.Ordinal))
+            {
+                string json = Path.Combine(dir, file + ".json");
+                SFDoc doc = Load(json);
+                if (doc == null || doc.sprites == null) return null;
+                return new SFInfo
+                {
+                    kind = SFKind.Atlas, jsonPath = json,
+                    prefix = file.Substring(0, file.Length - "_atlas".Length), doc = doc,
+                };
+            }
 
             if (file.EndsWith("_sheet", StringComparison.Ordinal) || file.EndsWith("_tileset", StringComparison.Ordinal))
             {
@@ -198,6 +218,15 @@ namespace SpriteForge.EditorTools
                 foreach (SFTile t in info.doc.tiles)
                     rects.Add(MakeRect($"{info.prefix}_tile_{t.index:00}_m{t.mask}", t.x, t.y, t.w, t.h, texH, info, existing));
             }
+            else if (info.kind == SFKind.Atlas && info.doc.sprites != null)
+            {
+                foreach (SFSprite sp in info.doc.sprites)
+                {
+                    SpriteRect r = MakeRect(sp.name, sp.x, sp.y, sp.w, sp.h, texH, info, existing);
+                    if (sp.pivot != null && sp.pivot.Length == 2) r.pivot = new Vector2(sp.pivot[0], sp.pivot[1]);
+                    rects.Add(r);
+                }
+            }
 
             dp.SetSpriteRects(rects.ToArray());
 #if UNITY_2021_2_OR_NEWER
@@ -217,7 +246,7 @@ namespace SpriteForge.EditorTools
                 // SpriteForge uses a top-left origin; Unity uses bottom-left.
                 rect = new Rect(x, texH - y - h, w, h),
                 alignment = SpriteAlignment.Custom,
-                pivot = info.kind == SFKind.Tileset ? new Vector2(0.5f, 0.5f) : info.Pivot,
+                pivot = info.kind == SFKind.Tileset || info.kind == SFKind.Atlas ? new Vector2(0.5f, 0.5f) : info.Pivot,
                 border = info.kind == SFKind.Sheet ? info.Border : Vector4.zero,
                 spriteID = existing.TryGetValue(name, out GUID id) ? id : GUID.Generate(),
             };
@@ -226,19 +255,25 @@ namespace SpriteForge.EditorTools
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
             var sheets = new List<string>();
+            var ruleSources = new List<string>();
             foreach (string path in imported)
             {
                 string candidate = path;
-                if (path.EndsWith("_sheet.json", StringComparison.Ordinal))
+                if (path.EndsWith("_sheet.json", StringComparison.Ordinal) || path.EndsWith("_atlas.json", StringComparison.Ordinal)
+                    || path.EndsWith("_tileset.json", StringComparison.Ordinal))
                     candidate = path.Substring(0, path.Length - ".json".Length) + ".png";
                 SFInfo info = Identify(candidate);
-                if (info != null && info.kind == SFKind.Sheet && File.Exists(candidate)) sheets.Add(candidate);
+                if (info == null || !File.Exists(candidate)) continue;
+                if (info.kind == SFKind.Sheet) sheets.Add(candidate);
+                if ((info.kind == SFKind.Atlas || info.kind == SFKind.Tileset) && info.doc.meta.rule_tiles != null
+                    && info.doc.meta.rule_tiles.Length > 0) ruleSources.Add(candidate);
             }
-            if (sheets.Count == 0) return;
-            // Build clips after the import finishes (sprites must exist as sub-assets).
+            if (sheets.Count == 0 && ruleSources.Count == 0) return;
+            // Build clips and Rule Tiles after the import finishes (sprites must exist as sub-assets).
             EditorApplication.delayCall += () =>
             {
                 foreach (string s in sheets.Distinct()) SpriteForgeAnimations.Build(s);
+                foreach (string s in ruleSources.Distinct()) SpriteForgeRuleTiles.Build(s);
             };
         }
     }
