@@ -1,4 +1,8 @@
 {
+  "actor_animals.json": "240x168:078dc1fc732254c9ac5ed70d399f7293",
+  "actor_mushroom.json": "384x256:a569e07b6315c4479adfb4a2ede99938",
+  "actor_side_party.json": "640x640:eb000b8911b8100f59f63e167fa274d7",
+  "actor_topdown_hero.json": "256x2048:bbe7a68cefe76670ca61e92ac0e3014b",
   "bg_clouds.json": "256x144:cc71c2df2c4a6f91291b960b7b5eb1c4",
   "bg_fireflies.json": "12x3:c912b87140bbef141e008e1852b50eb0",
   "bg_foreground.json": "256x144:588975ad0b03a67b03d8d004b660a0fc",

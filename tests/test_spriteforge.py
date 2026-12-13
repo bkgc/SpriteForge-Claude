@@ -756,6 +756,155 @@ class TestScenery(unittest.TestCase):
         sf.validate({"name": "x", "scenery": {"items": {"sword": ["iron"]}}})
 
 
+class TestActor(unittest.TestCase):
+    """Procedural actors: humanoids in 1/4/8 directions, animals, the mushroom enemy, strips, grids and overlays."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfactor
+        cls.sa = sfactor
+        cls.tmp = tempfile.mkdtemp()
+        cls.pal = sf.build_palette("forge")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def col(self, k):
+        return sf.color(self.pal, k)
+
+    def run_spec(self, actor, name="t"):
+        d = tempfile.mkdtemp(dir=self.tmp)
+        path = os.path.join(d, "spec.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"name": name, "actor": actor}, f)
+        res = sf.render(path, os.path.join(d, "out"))
+        return res, os.path.join(d, "out")
+
+    def meta(self, path):
+        with open(path[:-4] + ".json", encoding="utf-8") as f:
+            return json.load(f)["meta"]
+
+    def size(self, path):
+        with Image.open(path) as im:
+            return im.size
+
+    def test_validation_names_the_problem(self):
+        bad = [({"kind": "dragon"}, "kind"),
+               ({"kind": "animal", "species": "cat"}, "species"),
+               ({"kind": "animal", "species": "deer", "variant": 9}, "variants"),
+               ({"view": "side", "directions": 8}, "directions"),
+               ({"kind": "animal", "species": "fox", "view": "topdown"}, "top-down"),
+               ({"weapon": "laser"}, "weapon"),
+               ({"actions": {"idle": 0}}, "frames"),
+               ({"actions": ["fly"]}, "motion"),
+               ({"naming": "whatever"}, "naming"),
+               ({"colors": {"top": "not-a-colour"}}, "colors.top"),
+               ({"wings": True}, "unknown key")]
+        for actor, word in bad:
+            with self.subTest(actor=actor):
+                with self.assertRaises(sf.SpecError) as cm:
+                    sf.validate({"name": "x", "actor": actor})
+                self.assertIn(word, str(cm.exception))
+        with self.assertRaises(sf.SpecError):
+            sf.validate({"name": "x", "actor": [{"name": "a"}, {"name": "a"}]})
+        sf.validate({"name": "x", "actor": {"view": "topdown", "directions": 4, "actions": {"Idle": 4, "hit": 3}}})
+
+    def test_action_frame_counts_and_loops_reach_the_sheet(self):
+        res, out = self.run_spec({"name": "solo", "weapon": "sword",
+                                  "actions": {"IDLE": 10, "RUN": 16, "ATTACK": 7, "HURT": 3}})
+        m = self.meta(res["actors"]["solo"]["sheet"])
+        tags = {t["name"]: t for t in m["frameTags"]}
+        for tag, n in (("IDLE", 10), ("RUN", 16), ("ATTACK", 7), ("HURT", 3)):
+            self.assertEqual(tags[tag]["to"] - tags[tag]["from"] + 1, n)
+        self.assertTrue(tags["IDLE"]["loop"] and tags["RUN"]["loop"])
+        self.assertFalse(tags["ATTACK"]["loop"] or tags["HURT"]["loop"])
+        self.assertEqual(m["actor"]["actions"]["ATTACK"]["motion"], "attack")
+        self.assertEqual(m["actor"]["events"]["ATTACK"][0]["name"], "strike", "attacks mark the hit frame")
+        for f in ("Solo-IDLE.png", "Solo-RUN.png", "Solo-ATTACK.png", "Solo-HURT.png"):
+            self.assertTrue(os.path.isfile(os.path.join(out, "strips", "solo", f)), f)
+        self.assertEqual(self.size(os.path.join(out, "strips", "solo", "Solo-RUN.png")), (40 * 16, 40))
+
+    def test_eight_directions_mirror_and_name_strips_by_direction(self):
+        res, out = self.run_spec({"name": "hero", "view": "topdown", "weapon": "sword",
+                                  "actions": {"Idle": 4, "Walk": 6, "Jump": 6}})
+        m = self.meta(res["actors"]["hero"]["sheet"])
+        names = {t["name"] for t in m["frameTags"]}
+        for d in ("Down", "DownRight", "Right", "UpRight", "Up", "UpLeft", "Left", "DownLeft"):
+            self.assertIn(f"Walk_{d}", names)
+            self.assertTrue(os.path.isfile(os.path.join(out, "strips", "hero", f"Walk_{d}.png")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "strips", "hero", "Jump_Down_Shadow.png")))
+        self.assertEqual(self.size(os.path.join(out, "grids", "hero_Walk_grid.png")), (32 * 6, 32 * 8),
+                         "one row per direction, one column per frame")
+        A = self.sa.resolve({"name": "hero", "view": "topdown", "weapon": "sword"}, {"name": "hero"}, self.col)
+        for i in range(4):
+            e, *_ = self.sa.render_frame(A, "E", "walk", i, 6)
+            w, *_ = self.sa.render_frame(A, "W", "walk", i, 6)
+            self.assertEqual(self.sa._mirror(e).tobytes(), w.tobytes(), "left is the mirrored right")
+            s, *_ = self.sa.render_frame(A, "S", "walk", i, 6)
+            n, *_ = self.sa.render_frame(A, "N", "walk", i, 6)
+            self.assertNotEqual(s.tobytes(), n.tobytes(), "front and back differ")
+
+    def test_layers_share_the_main_sheet_layout(self):
+        res, out = self.run_spec({"name": "mage", "hat": "wizard", "weapon": "staff", "element": "ice",
+                                  "actions": ["idle", "cast", "death"]})
+        files = res["actors"]["mage"]
+        for layer in ("shadow", "flash"):
+            self.assertEqual(self.size(files[layer]), self.size(files["sheet"]), layer)
+        self.assertEqual(self.meta(files["shadow"])["layer_of"], "mage")
+        self.assertEqual(self.meta(files["flash"])["variant_of"], "mage")
+        self.assertEqual(self.meta(files["stunfx"])["overlay_for"], "mage")
+        self.assertIn("projectile", files, "a caster gets its projectile sheet")
+        self.assertEqual(self.meta(files["projectile"])["cell"], {"w": 16, "h": 16})
+        self.assertEqual([t["name"] for t in self.meta(files["projectile"])["frameTags"]], ["fly", "impact"])
+        self.assertEqual(self.meta(files["sheet"])["actor"]["events"]["cast"][0]["name"], "spawn")
+        self.assertEqual([self.size(p) for p in files["portrait"]], [(48, 48), (52, 52)])
+        with Image.open(files["flash"]) as im:
+            flash = im.convert("RGBA")
+        colours = {c for _, c in flash.getcolors(1 << 16) if c[3]}
+        self.assertEqual(len(colours), 1, "the hit flash is one solid colour")
+
+    def test_death_ends_low_and_disintegrate_fades(self):
+        A = self.sa.resolve({"name": "k", "weapon": "sword"}, {"name": "k"}, self.col)
+        stand, *_ = self.sa.render_frame(A, "E", "idle", 0, 6)
+        last, *_ = self.sa.render_frame(A, "E", "death_normal", 7, 8)
+        self.assertGreater(last.getbbox()[1], stand.getbbox()[1] + 8, "the body lies on the ground")
+        first, *_ = self.sa.render_frame(A, "E", "death", 0, 10)
+        gone, *_ = self.sa.render_frame(A, "E", "death", 9, 10)
+        count = lambda im: sum(1 for a in im.getchannel("A").getdata() if a)  # noqa: E731
+        self.assertLess(count(gone), count(first) * 0.25, "disintegrate leaves little behind")
+
+    def test_every_species_and_the_mushroom_render_all_actions(self):
+        for sp, info in self.sa.SPECIES.items():
+            for v in range(len(info["variants"])):
+                with self.subTest(species=sp, variant=v):
+                    A = self.sa.resolve({"kind": "animal", "species": sp, "variant": v}, {"name": "x"}, self.col)
+                    for motion in self.sa.ANIMAL_MOTIONS:
+                        fr, *_ = self.sa.render_frame(A, "E", motion, 1, 4)
+                        self.assertEqual(fr.size, (A["W"], A["H"]))
+                        self.assertIsNotNone(fr.getbbox(), f"{sp} {motion} draws something")
+        A = self.sa.resolve({"kind": "mushroom"}, {"name": "m"}, self.col)
+        for motion in self.sa.MUSHROOM_MOTIONS:
+            fr, *_ = self.sa.render_frame(A, "E", motion, 2, 6)
+            self.assertIsNotNone(fr.getbbox(), motion)
+        res, out = self.run_spec({"kind": "mushroom", "name": "Mushroom",
+                                  "actions": {"Idle": 6, "Hit": 3, "Die": 8,
+                                              "AttackWithStun": {"frames": 10, "motion": "attack_stun"}}})
+        for f in ("Mushroom-Idle.png", "Mushroom-Hit.png", "Mushroom-Die.png", "Mushroom-AttackWithStun.png"):
+            self.assertTrue(os.path.isfile(os.path.join(out, "strips", "Mushroom", f)), f)
+
+    def test_frames_are_deterministic_and_outlined(self):
+        A = self.sa.resolve({"name": "k", "hat": "helmet", "weapon": "axe", "shield": True},
+                            {"name": "k"}, self.col)
+        a, *_ = self.sa.render_frame(A, "E", "run", 3, 8)
+        b, *_ = self.sa.render_frame(A, "E", "run", 3, 8)
+        self.assertEqual(a.tobytes(), b.tobytes())
+        px = a.load()
+        x0, y0, x1, y1 = a.getbbox()
+        top = next(px[x, y0] for x in range(x0, x1) if px[x, y0][3])
+        self.assertEqual(top, A["outline"], "the silhouette's top edge is the outline colour")
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

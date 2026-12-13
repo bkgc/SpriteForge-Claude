@@ -1132,12 +1132,14 @@ def resolve_animations(spec):
 
 import sfinterior  # noqa: E402  (room builder + furniture)
 import sfscene  # noqa: E402  (level scenery: terrain themes, backgrounds, props, items, day / night)
+import sfactor  # noqa: E402  (procedural actors: humanoids in 1/4/8 directions, animals, mushroom enemy)
 
 # whole-sheet generators: spec key -> (validate(spec, col), render(spec, col, out_dir, zoom, helpers)).
 # Their specs need no 'size' and their 'parts' may be empty.
 GENERATOR_BLOCKS = {
     "interior": (sfinterior.validate_interior, sfinterior.render_interior),
     "scenery": (sfscene.validate_scenery, sfscene.render_scenery),
+    "actor": (sfactor.validate_actor, sfactor.render_actor),
 }
 
 
