@@ -416,6 +416,47 @@ class TestCharacter(unittest.TestCase):
             self.assertEqual(self.lint_of(s), "", name)
 
 
+class TestAssetPack(unittest.TestCase):
+    def test_generators_draw_and_are_deterministic(self):
+        pal = sf.build_palette({"$base": "forge"})
+        shapes = [{"type": "ground", "box": [0, 0, 63, 63], "ramp": ["g2", "g3"], "seed": 1},
+                  {"type": "tree", "base": [20, 40], "r": 9, "leaves": ["l0", "l1", "l2", "l3", "l4"],
+                   "trunk": ["w0", "w1", "w2"], "shadow": "shadow", "seed": 2},
+                  {"type": "tree", "base": [44, 40], "kind": "pine", "r": 7, "leaves": ["l0", "l1", "l2", "l3"],
+                   "trunk": ["w0", "w1", "w2"], "seed": 2},
+                  {"type": "rock", "center": [30, 54], "r": 6, "ramp": ["ink", "s1", "s2", "s3", "s4"], "seed": 3},
+                  {"type": "masonry", "kind": "shingles", "box": [0, 0, 20, 10], "ramp": ["r0", "r2", "r3"]},
+                  {"type": "masonry", "kind": "flagstone", "box": [40, 50, 63, 63], "ramp": ["s1", "s3", "s4"]},
+                  {"type": "decor", "kind": "flower", "count": 5, "colors": ["o2", "wh"], "seed": 4},
+                  {"type": "window", "box": [2, 30, 12, 40], "frame": ["w0", "w2", "w3"], "glass": ["a1", "a3"]},
+                  {"type": "door", "box": [50, 20, 58, 34], "wood": ["w0", "w1", "w2"], "arch": True}]
+        a, b = Image.new("RGBA", (64, 64)), Image.new("RGBA", (64, 64))
+        sf.draw_shapes(a, shapes, pal, "t")
+        sf.draw_shapes(b, json.loads(json.dumps(shapes)), pal, "t")
+        self.assertEqual(a.tobytes(), b.tobytes())
+        self.assertGreater(len(a.getcolors(4096)), 15)
+        self.assertIn(pal["l0"], [c for _, c in a.getcolors(4096)])  # foliage outline
+
+    def test_kit_presets_compose_and_pass_lint(self):
+        import sfkit
+        for preset in sfkit.PRESETS:
+            s = sfkit.compose(preset, preset)
+            pal, anims = sf.validate(s)
+            rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], preset)
+        with self.assertRaises(ValueError):
+            sfkit.compose("x", head="nope")
+
+    def test_self_outline_keeps_internal_line(self):
+        s = spec(size=[12, 12], outline={"color": "0"}, parts=[
+            {"id": "a", "shapes": [{"type": "rect", "box": [2, 2, 9, 9], "fill": "9"}]},
+            {"id": "b", "self_outline": True, "shapes": [{"type": "rect", "box": [5, 5, 7, 7], "fill": "4"}]}],
+            animations={"i": {"frames": 1, "tracks": {}}})
+        pal, anims = sf.validate(s)
+        f = sf.anim_frames(s, pal, anims["i"], {})[0]
+        self.assertEqual(f.getpixel((4, 6)), pal["0"])  # line between the overlapping parts
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

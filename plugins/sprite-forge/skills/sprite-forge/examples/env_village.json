@@ -1,0 +1,565 @@
+{
+ "name": "village",
+ "size": [
+  256,
+  176
+ ],
+ "scale": 1,
+ "palette": {
+  "$base": "forge"
+ },
+ "background": {
+  "depth": 0,
+  "role": "prop",
+  "seamless": false
+ },
+ "parts": [
+  {
+   "id": "scene",
+   "shapes": [
+    {
+     "type": "ground",
+     "box": [
+      0,
+      0,
+      255,
+      175
+     ],
+     "ramp": [
+      "g2",
+      "g3"
+     ],
+     "base": 0,
+     "patch": 30,
+     "dither": 0.25,
+     "seed": 4
+    },
+    {
+     "type": "ground",
+     "box": [
+      0,
+      118,
+      255,
+      136
+     ],
+     "ramp": [
+      "d1",
+      "d2"
+     ],
+     "base": 0,
+     "patch": 16,
+     "dither": 0.3,
+     "seed": 2
+    },
+    {
+     "type": "masonry",
+     "kind": "flagstone",
+     "box": [
+      100,
+      96,
+      140,
+      175
+     ],
+     "size": [
+      8,
+      8
+     ],
+     "ramp": [
+      "s2",
+      "s3",
+      "s4",
+      "s3"
+     ],
+     "mortar": null,
+     "missing": 0.15,
+     "seed": 7
+    },
+    {
+     "type": "decor",
+     "kind": "tuft",
+     "box": [
+      0,
+      0,
+      255,
+      175
+     ],
+     "count": 60,
+     "spacing": 10,
+     "seed": 3,
+     "colors": [
+      "g1",
+      "g4"
+     ],
+     "only_on": [
+      "g2",
+      "g3"
+     ]
+    },
+    {
+     "type": "decor",
+     "kind": "flower",
+     "box": [
+      0,
+      0,
+      255,
+      175
+     ],
+     "count": 28,
+     "spacing": 12,
+     "seed": 8,
+     "colors": [
+      "o2",
+      "wh"
+     ],
+     "only_on": [
+      "g2",
+      "g3"
+     ]
+    },
+    {
+     "type": "decor",
+     "kind": "pebble",
+     "box": [
+      0,
+      118,
+      255,
+      136
+     ],
+     "count": 10,
+     "spacing": 14,
+     "seed": 5,
+     "colors": [
+      "s1",
+      "s2",
+      "s4"
+     ]
+    },
+    {
+     "type": "rect",
+     "box": [
+      150,
+      6,
+      232,
+      44
+     ],
+     "fill": "ink"
+    },
+    {
+     "type": "masonry",
+     "kind": "shingles",
+     "box": [
+      151,
+      7,
+      231,
+      43
+     ],
+     "size": [
+      6,
+      4
+     ],
+     "ramp": [
+      "r0",
+      "r2",
+      "r3",
+      "r1"
+     ],
+     "seed": 2
+    },
+    {
+     "type": "rect",
+     "box": [
+      148,
+      44,
+      234,
+      46
+     ],
+     "fill": "r0"
+    },
+    {
+     "type": "rect",
+     "box": [
+      152,
+      47,
+      230,
+      78
+     ],
+     "fill": "ink"
+    },
+    {
+     "type": "masonry",
+     "kind": "planks",
+     "box": [
+      153,
+      47,
+      229,
+      77
+     ],
+     "size": [
+      5,
+      5
+     ],
+     "ramp": [
+      "w0",
+      "w2",
+      "w3",
+      "w1"
+     ],
+     "dir": "v",
+     "nails": false,
+     "seed": 3
+    },
+    {
+     "type": "rect",
+     "box": [
+      153,
+      47,
+      229,
+      49
+     ],
+     "fill": "w0"
+    },
+    {
+     "type": "masonry",
+     "kind": "blocks",
+     "box": [
+      152,
+      72,
+      230,
+      78
+     ],
+     "size": [
+      8,
+      4
+     ],
+     "ramp": [
+      "s1",
+      "s2",
+      "s3",
+      "s2"
+     ],
+     "mortar": "s0",
+     "seed": 5
+    },
+    {
+     "type": "window",
+     "box": [
+      160,
+      54,
+      172,
+      66
+     ],
+     "frame": [
+      "w0",
+      "w2",
+      "w3"
+     ],
+     "glass": [
+      "a1",
+      "a3"
+     ]
+    },
+    {
+     "type": "window",
+     "box": [
+      208,
+      54,
+      220,
+      66
+     ],
+     "frame": [
+      "w0",
+      "w2",
+      "w3"
+     ],
+     "glass": [
+      "a1",
+      "a3"
+     ]
+    },
+    {
+     "type": "door",
+     "box": [
+      184,
+      58,
+      196,
+      78
+     ],
+     "wood": [
+      "w0",
+      "w1",
+      "w2",
+      "w3"
+     ],
+     "arch": true,
+     "knob": "o2",
+     "metal": "m1"
+    },
+    {
+     "type": "ellipse",
+     "box": [
+      150,
+      77,
+      236,
+      84
+     ],
+     "fill": "shadow"
+    },
+    {
+     "type": "rect",
+     "box": [
+      8,
+      60,
+      80,
+      82
+     ],
+     "fill": "ink"
+    },
+    {
+     "type": "masonry",
+     "kind": "blocks",
+     "box": [
+      9,
+      61,
+      79,
+      81
+     ],
+     "size": [
+      10,
+      6
+     ],
+     "ramp": [
+      "s1",
+      "s2",
+      "s3",
+      "s2"
+     ],
+     "mortar": "s0",
+     "moss": "g1",
+     "seed": 11
+    },
+    {
+     "type": "rect",
+     "box": [
+      8,
+      57,
+      80,
+      61
+     ],
+     "fill": "ink"
+    },
+    {
+     "type": "rect",
+     "box": [
+      9,
+      58,
+      79,
+      60
+     ],
+     "fill": "s4"
+    },
+    {
+     "type": "ellipse",
+     "box": [
+      6,
+      80,
+      84,
+      87
+     ],
+     "fill": "shadow"
+    },
+    {
+     "type": "tree",
+     "base": [
+      30,
+      52
+     ],
+     "r": 17,
+     "height": 12,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "trunk": [
+      "w0",
+      "n1",
+      "n3"
+     ],
+     "shadow": "shadow",
+     "seed": 3
+    },
+    {
+     "type": "tree",
+     "base": [
+      118,
+      40
+     ],
+     "r": 15,
+     "height": 11,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "trunk": [
+      "w0",
+      "w1",
+      "w2"
+     ],
+     "shadow": "shadow",
+     "seed": 6
+    },
+    {
+     "type": "tree",
+     "base": [
+      246,
+      100
+     ],
+     "kind": "pine",
+     "r": 12,
+     "height": 9,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4"
+     ],
+     "trunk": [
+      "w0",
+      "w1",
+      "w2"
+     ],
+     "shadow": "shadow",
+     "seed": 2
+    },
+    {
+     "type": "tree",
+     "base": [
+      88,
+      92
+     ],
+     "kind": "bush",
+     "r": 8,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "shadow": "shadow",
+     "seed": 4
+    },
+    {
+     "type": "tree",
+     "base": [
+      146,
+      96
+     ],
+     "kind": "bush",
+     "r": 7,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "shadow": "shadow",
+     "seed": 9
+    },
+    {
+     "type": "tree",
+     "base": [
+      20,
+      168
+     ],
+     "kind": "bush",
+     "r": 9,
+     "leaves": [
+      "l0",
+      "l1",
+      "l2",
+      "l3",
+      "l4",
+      "l5"
+     ],
+     "shadow": "shadow",
+     "seed": 12
+    },
+    {
+     "type": "rock",
+     "center": [
+      60,
+      152
+     ],
+     "r": 11,
+     "ramp": [
+      "ink",
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "seed": 3,
+     "cracks": 1
+    },
+    {
+     "type": "rock",
+     "center": [
+      78,
+      158
+     ],
+     "r": 5,
+     "ramp": [
+      "ink",
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "seed": 6
+    },
+    {
+     "type": "rock",
+     "center": [
+      222,
+      160
+     ],
+     "r": 8,
+     "ramp": [
+      "ink",
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "seed": 9,
+     "moss": "g3"
+    }
+   ]
+  }
+ ],
+ "animations": {
+  "idle": {
+   "frames": 1,
+   "tracks": {}
+  }
+ },
+ "unity": {
+  "ppu": 16,
+  "pivot": [
+   0,
+   0
+  ]
+ }
+}

@@ -42,8 +42,32 @@ except ImportError:  # pragma: no cover
 VERSION = "0.3.0"
 MAX_SIZE = 256
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sfgen  # noqa: E402  material generators (foliage, tree, rock, masonry, decor, window, door)
 EXAMPLES_DIR = os.path.join(SKILL_DIR, "examples")
 UNITY_SCRIPT = os.path.join(SKILL_DIR, "unity", "SpriteForgeImporter.cs")
+
+# Material palette: named ramps (dark -> light) that work together, for environments and characters in
+# a warm, hand-painted RPG style. Keys are names (use them in shapes, or alias single characters for
+# "pixels" rows: {"$base": "forge", "A": "#..."}).
+NAMED_PALETTES = {"forge": {
+    "ink": "1b1424", "shadow": "1b142466", "wh": "f4efe4",
+    "g0": "3d5a2a", "g1": "55752f", "g2": "6f8f34", "g3": "93ab3c", "g4": "b9c55a",
+    "l0": "2b3d24", "l1": "3f5a28", "l2": "5d7a2c", "l3": "84a034", "l4": "b4c24a", "l5": "dfe08a",
+    "s0": "3a3946", "s1": "5f5d68", "s2": "8b8790", "s3": "b5b0b0", "s4": "d9d3c9",
+    "w0": "3b2326", "w1": "6b3d2e", "w2": "9a5f3c", "w3": "c98d55",
+    "r0": "4a1f2b", "r1": "7d2c33", "r2": "a8423b", "r3": "cf6a4a",
+    "a0": "1e3a5f", "a1": "2f6b9a", "a2": "4fa3c9", "a3": "9fe0e8",
+    "k0": "7a3f37", "k1": "c06f52", "k2": "eba77f", "k3": "ffd6ad",
+    "m0": "2d2f3e", "m1": "555a6e", "m2": "8d93a8", "m3": "c8cde0", "m4": "f4f6ff",
+    "o0": "7a4a1c", "o1": "c5862b", "o2": "f2c650",
+    "c0": "4b1a2c", "c1": "8e2638", "c2": "c94448", "c3": "e8806a",
+    "b0": "1f2350", "b1": "34408f", "b2": "5571c9", "b3": "8fb0ec",
+    "p0": "2e1a45", "p1": "533077", "p2": "8350a8", "p3": "b583d6",
+    "d0": "4a3328", "d1": "7a5638", "d2": "a77c52", "d3": "cfa874",
+    "n0": "6e6458", "n1": "a89c86", "n2": "ddd3bd", "n3": "f6f0e0",
+    "e0": "2f4a24", "e1": "55802c", "e2": "8cb83e", "e3": "c4e070",
+}}
 
 PALETTES = {
     # keys 0-9a-f so they can be used directly in pixel rows
@@ -116,10 +140,14 @@ def build_palette(spec_pal) -> dict:
         raise SpecError("'palette' must be a palette name or an object")
     base = spec_pal.get("$base")
     if base:
-        if base not in PALETTES:
-            raise SpecError(f"unknown base palette '{base}'. Available: {', '.join(PALETTES)}")
-        for k, hx in zip(HEX_KEYS, PALETTES[base]):
-            pal[k] = parse_hex(hx)
+        if base in NAMED_PALETTES:
+            for k, hx in NAMED_PALETTES[base].items():
+                pal[k] = parse_hex(hx)
+        elif base not in PALETTES:
+            raise SpecError(f"unknown base palette '{base}'. Available: {', '.join(list(PALETTES) + list(NAMED_PALETTES))}")
+        else:
+            for k, hx in zip(HEX_KEYS, PALETTES[base]):
+                pal[k] = parse_hex(hx)
     for k, v in spec_pal.items():
         if k in ("$base", "$ramps"):
             continue
@@ -487,6 +515,9 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
             elif t == "scatter":
                 draw_scatter(img, s, pal)
                 d = ImageDraw.Draw(img)
+            elif t in sfgen.GENERATORS:
+                sfgen.GENERATORS[t](img, s, lambda k: color(pal, k))
+                d = ImageDraw.Draw(img)
             elif t == "bevel":
                 draw_bevel(d, s, pal)
             elif t == "gradient":
@@ -495,7 +526,8 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                 draw_text(img, s, pal, ctx)
             else:
                 raise SpecError(f"{ctx}: unknown shape type '{t}' (rect, roundrect, ellipse, circle, "
-                                "polygon, line, points, arc, smear, blob, ridge, scatter, bevel, gradient, text)")
+                                "polygon, line, points, arc, smear, blob, ridge, scatter, foliage, tree, rock, masonry, decor, "
+                                "window, door, bevel, gradient, text)")
         except KeyError as e:
             raise SpecError(f"{ctx}: missing field {e}")
         except (TypeError, ValueError) as e:
@@ -1435,6 +1467,9 @@ def render_frame(spec, pal, anim, i, cache):
             layer = erode_layer(layer, fxv("erode"), p.get("erode_seed", 1), p.get("erode_grain", 2))
         if fxv("fade") > 0:
             layer = dither_fade(layer, fxv("fade"))
+        if p.get("self_outline") and spec.get("outline"):
+            # outline this part on its own, after the transform, so arms over the body keep a line
+            layer = outline(layer, layer, color(pal, spec["outline"].get("color", "0")), False)
         if alpha[pid] < 1:
             a = layer.getchannel("A").point(lambda x: int(x * alpha[pid]))
             layer = layer.copy()
@@ -1738,7 +1773,7 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
 GENRES = ("platformer", "topdown", "isometric", "brawler", "mobile")
 # animation name keywords each genre needs (any keyword of a group satisfies it)
 GENRE_NEEDS = {
-    "platformer": [("idle",), ("run", "walk"), ("jump", "rise", "fall"), ("attack", "slash", "punch", "shoot"),
+    "platformer": [("idle",), ("run", "walk"), ("jump", "rise", "fall"), ("attack", "slash", "punch", "shoot", "cast"),
                    ("hurt", "hit", "damage"), ("death", "die", "dead")],
     "topdown": [("idle",), ("walk", "run")],
     "isometric": [("idle",), ("walk", "move", "run")],
@@ -1773,7 +1808,7 @@ def lint_character(spec, pal, anims, frames, spec_txt, used_colours):
         if not has(*group):
             warns.append(f"{genre}: no '{group[0]}' animation (or {', '.join(group[1:]) or 'equivalent'}); "
                          f"a {genre} {role} needs it")
-    if len(used_colours) > 12:
+    if len(used_colours) > int(ch.get("max_colors", 12)):
         warns.append(f"character: {len(used_colours)} colours; 6-12 per character keeps it readable and easy to animate "
                      "(hue-shift a few ramps instead of adding colours)")
     # big head at small sizes
@@ -1793,7 +1828,8 @@ def lint_character(spec, pal, anims, frames, spec_txt, used_colours):
             continue
         durs = anim_durations(a)
         widths = [(b[2] - b[0]) if b else 0 for b in _bbox_frames(frames[an])]
-        strike = widths.index(max(widths)) if "jump" not in an and "dash" not in an else 1
+        # strike pose = the widest frame after the first one (frame 0 may be a wind-up)
+        strike = 1 + widths[1:].index(max(widths[1:])) if "jump" not in an and "dash" not in an else 1
         t = sum(durs[:strike])
         if role == "player" and t > 120:
             warns.append(f"{an}: the player's action reaches its strike pose after {t} ms; respond on the first "
@@ -1877,7 +1913,7 @@ def lint(spec, pal, anims, rendered):
             for cnt, c in f.getcolors(W * H * 2) or []:
                 if c[3] == 255:
                     used.add(c[:3])
-    if len(used) > 16:
+    if len(used) > 16 and not spec.get("background"):  # scenes and backdrops combine several material ramps
         warns.append(f"palette: {len(used)} opaque colours (aim for 4-16 per sprite; reuse ramp steps)")
     if (0, 0, 0) in used:
         warns.append("palette: pure black #000000 used; prefer a dark blue/purple (sweetie16 '0' = #1a1c2c)")
@@ -1955,7 +1991,7 @@ def lint(spec, pal, anims, rendered):
                         break
     if stray and not is_vfx and not is_bg:
         warns.append(f"{stray} isolated single pixel(s) (noise); remove them unless they are sparkles/particles")
-    if doubles:
+    if doubles and not any(pp.get("self_outline") for pp in spec["parts"]):  # internal lines are deliberate
         warns.append(f"{doubles} possible 'double' corner pixel(s) on 1px lines/edges; thin L-corners to clean diagonals")
     if spec["size"][0] <= 32 and spec["size"][1] <= 32 and not spec.get("tileset"):
         if '"dither"' in json.dumps({k: v for k, v in spec.items() if k != "_dir"}):
@@ -2498,6 +2534,13 @@ def main(argv=None):
     t = sub.add_parser("template")
     t.add_argument("args", nargs="*", help="<kind> <out.json>  (or just <out.json> for the slime)")
     t.add_argument("--list", action="store_true")
+    k = sub.add_parser("kit", help="build a chibi character spec from the hand-drawn kit (presets or pieces)")
+    k.add_argument("out", nargs="?", help="spec file to write")
+    k.add_argument("--list", action="store_true", help="list presets, pieces and colours")
+    k.add_argument("--name")
+    for opt in ("preset", "head", "top", "body", "arms", "legs", "weapon", "shield", "skin", "hair", "primary",
+                "secondary", "metal", "role"):
+        k.add_argument("--" + opt)
     u = sub.add_parser("install-unity", help="copy the Unity importer into a Unity project")
     u.add_argument("project")
     a = ap.parse_args(argv)
@@ -2558,6 +2601,28 @@ def main(argv=None):
                 print(nme + ": " + "  ".join(f"{k}=#{c}" for k, c in zip(HEX_KEYS, cols)))
         elif a.cmd == "ramp":
             print("  ".join(to_hex(c) for c in hue_shift_ramp(parse_hex(a.color), a.steps)))
+        elif a.cmd == "kit":
+            import sfkit
+            if a.list or not a.out:
+                print("presets: " + ", ".join(sfkit.PRESETS))
+                for label, table in (("head", sfkit.HEADS), ("top", sfkit.TOPS), ("body", sfkit.BODIES),
+                                     ("arms", sfkit.ARMS), ("legs", sfkit.LEGS), ("weapon", sfkit.WEAPONS),
+                                     ("shield", sfkit.SHIELDS)):
+                    print(f"{label}: " + ", ".join(table))
+                for slot, cols in sfkit.SLOTS.items():
+                    print(f"{slot} colours: " + ", ".join(cols))
+            else:
+                opts = {o: getattr(a, o) for o in ("head", "top", "body", "arms", "legs", "weapon", "shield", "skin",
+                                                   "hair", "primary", "secondary", "metal", "role")}
+                name = a.name or a.preset or os.path.splitext(os.path.basename(a.out))[0]
+                try:
+                    spec_ = sfkit.compose(name, a.preset, **opts)
+                except ValueError as e:
+                    raise SpecError(str(e))
+                with open(a.out, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(spec_, f, indent=1)
+                    f.write("\n")
+                print(json.dumps({"spec": a.out, "kit": spec_["kit"]}))
         elif a.cmd == "template":
             if a.list or not a.args:
                 print("\n".join(list_templates()))

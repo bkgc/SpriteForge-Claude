@@ -73,6 +73,14 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `points` | `points` (single pixels) |
 | `arc` | `box`, `start`, `end` (degrees, 0 = right, clockwise), `width` |
 | `blob` | `center`, `r`, `lobes` (5), `jitter` (0.22), `squash` (y scale), `spikes` (count, or a list of directions in degrees, -90 = up), `spike_len`, `seed`: an organic, asymmetric shape for blasts, smoke, flames and splashes |
+| `ground` | `box`, `ramp` (2–3 tones), `base` (index), `patch` (px), `dither`, `seed`: painted ground variation in soft patches |
+| `foliage` | `center`, `r`, `squash`, `ramp` (dark → light, 4–6), `clump`, `density`, `jitter`, `specks`, `outline`, `light`, `seed`: clustered leaf mass |
+| `tree` | `base` [x, y] (foot of the trunk), `kind` round/pine/bush, `r`, `height`, `leaves` (ramp), `trunk` (3 colours), `tiers` (pine), `shadow` (colour with alpha), `seed` |
+| `rock` | `center`, `r`, `squash`, `ramp` [outline, dark, mid, light, (highlight)], `facets`, `cracks`, `moss`, `jitter`, `seed` |
+| `masonry` | `box`, `kind` bricks/blocks/flagstone/cobble/planks/shingles, `size` [w, h], `ramp` [dark, mid, light, (alt)], `mortar` (colour or null = gaps show through), `chip`, `missing`, `cracked`, `moss`, `dir` (planks h/v), `nails`, `seed` |
+| `decor` | `box`, `kind` tuft/flower/pebble/sparkle, `colors`, `count`, `spacing`, `only_on` (colours it may cover), `seed` |
+| `window` | `box`, `frame` (3), `glass` (2+) |
+| `door` | `box`, `wood` (3–4), `arch`, `knob`, `metal`, `seed` |
 | `ridge` | `base` (y of the line), `amp`, `octaves` ([[cycles per width, weight], ...]), `seed`, `fill`, `bottom`, `highlight` (+ `highlight_every`), `trees` {`spacing`, `jitter`, `height` [min,max], `width` [min,max], `shape` pine/round, `sway`, `fill`, `seed`}: seamless silhouette (mountains, hills, tree lines, cloud banks); wraps horizontally |
 | `scatter` | `box`, `count`, `seed`, `fill`, `bright`, `period` (3), `phase`, `twinkle`: stars/specks that wrap; every `period`-th one is a 3 px plus, so `phase` variants twinkle |
 | `smear` | `center`, `r` (outer radius), `inner` (inner radius), `start` (trailing end), `end` (leading end) in degrees, `taper` (default true: thin at `start`) — a crescent motion smear |
@@ -154,6 +162,12 @@ Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inn
 - `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.
 
 Particles (part field `particles`, drawn every frame in the cell, unaffected by the part's transform): `count`, `origin` [x, y], `spread` (random start offset), `angle` [min, max] degrees (0 = right, 90 = down, -90 = up), `speed` [min, max] px/frame, `drag` (0–1 slow-down per frame), `gravity` (px/frame², negative = rising embers), `life` [min, max] frames, `start` [min, max] spawn frame, `size` (list to pick from: 1, 2), `colors` (by age, hot → cool), `floor` (y where they die), `wrap` (cycle for looping animations), `seed`. A part may have `particles` plus shapes.
+
+## Forge palette, kit and per-part outlines
+
+- `"palette": {"$base": "forge"}` loads named material ramps (`g0..g4` grass, `l0..l5` leaves, `s0..s4` stone, `w0..w3` wood, `r0..r3` roof, `a0..a3` water, `k0..k3` skin, `m0..m4` metal, `o0..o2` gold, `c0..c3` red, `b0..b3` blue, `p0..p3` purple, `d0..d3` dirt, `n0..n3` bone, `e0..e3` goblin, `ink`, `wh`, `shadow` = translucent ink). Add single-character aliases for `pixels` rows.
+- Part field `"self_outline": true` outlines that part on its own, after its transform, with the spec outline colour, so it keeps a line where it overlaps other parts. Lint skips the "doubles" check for such specs.
+- `spriteforge.py kit <out.json> [--preset P] [--head --top --body --arms --legs --weapon --shield --skin --hair --primary --secondary --metal --role --name]` writes a complete chibi spec (`kit --list` for the options). The spec records its choices under `"kit"`.
 
 ## Character block and layers
 

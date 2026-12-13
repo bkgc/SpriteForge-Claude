@@ -1,0 +1,590 @@
+{
+ "name": "wizard",
+ "character": {
+  "genre": "platformer",
+  "role": "player",
+  "equipment": false,
+  "max_colors": 16
+ },
+ "size": [
+  28,
+  28
+ ],
+ "scale": 1,
+ "margin": [
+  8,
+  8,
+  8,
+  0
+ ],
+ "palette": {
+  "$base": "forge",
+  "v": "#6b3d2e",
+  "l": "#6b3d2e",
+  "L": "#9a5f3c",
+  "w": "#9a5f3c",
+  "g": "#c5862b",
+  "G": "#f2c650",
+  "e": "#1b1424",
+  "E": "#f4efe4",
+  "b": "#ddd3bd",
+  "B": "#f6f0e0",
+  "x": "#1b1424",
+  "K": "#c06f52",
+  "k": "#eba77f",
+  "j": "#ffd6ad",
+  "h": "#3b2326",
+  "H": "#6b3d2e",
+  "I": "#9a5f3c",
+  "M": "#555a6e",
+  "N": "#8d93a8",
+  "O": "#c8cde0",
+  "Q": "#f4efe4",
+  "p": "#1f2350",
+  "P": "#34408f",
+  "R": "#5571c9",
+  "s": "#3b2326",
+  "S": "#6b3d2e",
+  "T": "#9a5f3c"
+ },
+ "outline": {
+  "color": "x"
+ },
+ "unity": {
+  "ppu": 16,
+  "pivot": [
+   0.5,
+   0.028
+  ]
+ },
+ "kit": {
+  "head": "wizard",
+  "top": "wizard_hat",
+  "body": "robe",
+  "arms": "cloth",
+  "legs": "none",
+  "weapon": "staff",
+  "shield": "none",
+  "skin": "human",
+  "hair": "brown",
+  "primary": "blue",
+  "secondary": "brown",
+  "metal": "steel"
+ },
+ "parts": [
+  {
+   "id": "shadow",
+   "outline": false,
+   "shapes": [
+    {
+     "type": "ellipse",
+     "box": [
+      8,
+      23,
+      20,
+      26
+     ],
+     "fill": "shadow"
+    }
+   ]
+  },
+  {
+   "id": "arm_back",
+   "parent": "body",
+   "pivot": [
+    10,
+    16
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     9,
+     16
+    ],
+    "rows": [
+     "PP",
+     "pP",
+     "pP",
+     "pP",
+     "kk"
+    ]
+   }
+  },
+  {
+   "id": "body",
+   "pivot": [
+    13,
+    21
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     9,
+     15
+    ],
+    "rows": [
+     "..PPPPP..",
+     ".pPRRPPp.",
+     ".pPRPPPp.",
+     ".pPPGPPp.",
+     ".pPPPPPp.",
+     "pPRPPPPPp",
+     "pPPPPPPPp",
+     "pPPPPPPPp",
+     ".ppp.ppp."
+    ]
+   }
+  },
+  {
+   "id": "chest",
+   "parent": "body",
+   "pivot": [
+    13,
+    17
+   ],
+   "ramp": [
+    "R",
+    "P",
+    "p"
+   ],
+   "shapes": [
+    {
+     "type": "points",
+     "points": [
+      [
+       12,
+       17
+      ],
+      [
+       13,
+       17
+      ]
+     ],
+     "fill": "P"
+    }
+   ]
+  },
+  {
+   "id": "head",
+   "parent": "body",
+   "pivot": [
+    13,
+    15
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     8,
+     8
+    ],
+    "rows": [
+     "..hhhhhh..",
+     "hhhhhhhhhh",
+     ".hkkkkkkk.",
+     ".kkkekkek.",
+     ".kkkekkek.",
+     ".kkbBBBBk.",
+     ".KbBBBBBb.",
+     "..bBBBBb..",
+     "...bBBb..."
+    ]
+   }
+  },
+  {
+   "id": "hat",
+   "parent": "head",
+   "pivot": [
+    8,
+    8
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     6,
+     0
+    ],
+    "rows": [
+     "......PP....",
+     ".....PRPp...",
+     "....pPRPp...",
+     "....pPPPp...",
+     "...pPPPPPp..",
+     "...pPGGGPp..",
+     "..pPPPPPPPp.",
+     "pPPPPPPPPPPp"
+    ]
+   }
+  },
+  {
+   "id": "arm_front",
+   "parent": "body",
+   "pivot": [
+    16,
+    16
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     15,
+     16
+    ],
+    "rows": [
+     "PP",
+     "pP",
+     "pP",
+     "pP",
+     "kk"
+    ]
+   }
+  },
+  {
+   "id": "weapon",
+   "parent": "arm_front",
+   "pivot": [
+    16,
+    20
+   ],
+   "self_outline": true,
+   "pixels": {
+    "origin": [
+     15,
+     2
+    ],
+    "rows": [
+     ".RR.",
+     "RTRp",
+     "RRpp",
+     ".pp.",
+     ".lL.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..L.",
+     "..l.",
+     "..l.",
+     "..l."
+    ]
+   }
+  },
+  {
+   "id": "smear",
+   "outline": false,
+   "shapes": [
+    {
+     "type": "smear",
+     "center": [
+      15,
+      18
+     ],
+     "r": 13,
+     "inner": 10,
+     "start": 250,
+     "end": 390,
+     "fill": "B"
+    },
+    {
+     "type": "smear",
+     "center": [
+      15,
+      18
+     ],
+     "r": 13,
+     "inner": 12,
+     "start": 300,
+     "end": 390,
+     "fill": "E"
+    }
+   ]
+  }
+ ],
+ "animations": {
+  "idle": {
+   "frames": 4,
+   "durations": [
+    260,
+    200,
+    260,
+    200
+   ],
+   "tracks": {
+    "chest": {
+     "shade": [
+      0,
+      0,
+      1,
+      1
+     ]
+    },
+    "arm_front": {
+     "rot": [
+      0,
+      0,
+      3,
+      3
+     ]
+    },
+    "arm_back": {
+     "rot": [
+      0,
+      0,
+      -3,
+      -3
+     ]
+    },
+    "smear": {
+     "visible": 0
+    }
+   }
+  },
+  "walk": {
+   "frames": 6,
+   "fps": 10,
+   "tracks": {
+    "body": {
+     "y": [
+      0,
+      -1,
+      0,
+      0,
+      -1,
+      0
+     ]
+    },
+    "arm_front": {
+     "rot": {
+      "keys": [
+       [
+        0,
+        -25
+       ],
+       [
+        0.5,
+        25
+       ]
+      ],
+      "ease": "smooth"
+     }
+    },
+    "arm_back": {
+     "rot": {
+      "keys": [
+       [
+        0,
+        25
+       ],
+       [
+        0.5,
+        -25
+       ]
+      ],
+      "ease": "smooth"
+     }
+    },
+    "smear": {
+     "visible": 0
+    }
+   }
+  },
+  "jump": {
+   "frames": 5,
+   "loop": false,
+   "durations": [
+    80,
+    80,
+    140,
+    80,
+    80
+   ],
+   "tracks": {
+    "body": {
+     "y": [
+      -2,
+      -4,
+      -5,
+      -4,
+      -2
+     ],
+     "sy": [
+      1.08,
+      1.04,
+      1,
+      1,
+      1
+     ]
+    },
+    "arm_front": {
+     "rot": [
+      -15,
+      -25,
+      -20,
+      -10,
+      -5
+     ]
+    },
+    "arm_back": {
+     "rot": [
+      -60,
+      -80,
+      -70,
+      -40,
+      -20
+     ]
+    },
+    "smear": {
+     "visible": 0
+    }
+   }
+  },
+  "attack": {
+   "frames": 5,
+   "loop": false,
+   "durations": [
+    40,
+    50,
+    160,
+    100,
+    100
+   ],
+   "tracks": {
+    "arm_front": {
+     "rot": [
+      -110,
+      50,
+      80,
+      50,
+      20
+     ]
+    },
+    "body": {
+     "rot": [
+      -5,
+      6,
+      8,
+      4,
+      2
+     ],
+     "x": [
+      -1,
+      1,
+      1,
+      1,
+      0
+     ]
+    },
+    "weapon": {
+     "visible": [
+      1,
+      0,
+      1,
+      1,
+      1
+     ]
+    },
+    "smear": {
+     "visible": [
+      0,
+      1,
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  },
+  "hurt": {
+   "frames": 3,
+   "loop": false,
+   "durations": [
+    80,
+    120,
+    120
+   ],
+   "tracks": {
+    "body": {
+     "rot": [
+      -12,
+      -8,
+      -3
+     ],
+     "x": [
+      -2,
+      -1,
+      0
+     ]
+    },
+    "head": {
+     "rot": [
+      -8,
+      -5,
+      0
+     ]
+    },
+    "smear": {
+     "visible": 0
+    }
+   }
+  },
+  "death": {
+   "frames": 5,
+   "loop": false,
+   "durations": [
+    100,
+    100,
+    120,
+    140,
+    400
+   ],
+   "tracks": {
+    "body": {
+     "rot": [
+      -10,
+      -30,
+      -60,
+      -85,
+      -90
+     ],
+     "x": [
+      1,
+      2,
+      3,
+      4,
+      4
+     ],
+     "y": [
+      0,
+      0,
+      1,
+      2,
+      2
+     ]
+    },
+    "arm_front": {
+     "rot": [
+      20,
+      40,
+      60,
+      70,
+      70
+     ]
+    },
+    "smear": {
+     "visible": 0
+    }
+   }
+  }
+ },
+ "effects": {
+  "flash": "B",
+  "silhouette": "x"
+ }
+}

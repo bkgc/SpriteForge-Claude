@@ -1,6 +1,6 @@
 ---
 name: sprite-forge
-description: Create pixel-art game sprites, game UI, VFX (explosions, fire, magic, slashes, impacts, smoke, dust), parallax backgrounds and autotile tilesets (sprites/tiles up to 256x256) and animate them, locally and for free. Covers characters with full rigs (idle, walk, run, attack, hurt, death), 4-direction top-down sprites, enemies with colour variants and hit-flash, items, props, effects, UI (buttons with states, 9-slice panels, icons, banners, pixel-font text with Spanish accents), 47-tile blob tilesets, and converting a reference image to palette pixel art. Exports spritesheets + JSON, per-state PNGs, GIFs, and auto-imports into Unity (slicing, 9-slice, AnimationClips, Animator). Use when the user asks to make, draw, design or animate any 2D game art.
+description: Create asset-pack quality pixel art (chibi RPG characters from a hand-drawn kit, trees, rocks, stone, roofs, villages) and pixel-art game sprites, game UI, VFX (explosions, fire, magic, slashes, impacts, smoke, dust), parallax backgrounds and autotile tilesets (sprites/tiles up to 256x256) and animate them, locally and for free. Covers characters with full rigs (idle, walk, run, attack, hurt, death), 4-direction top-down sprites, enemies with colour variants and hit-flash, items, props, effects, UI (buttons with states, 9-slice panels, icons, banners, pixel-font text with Spanish accents), 47-tile blob tilesets, and converting a reference image to palette pixel art. Exports spritesheets + JSON, per-state PNGs, GIFs, and auto-imports into Unity (slicing, 9-slice, AnimationClips, Animator). Use when the user asks to make, draw, design or animate any 2D game art.
 ---
 
 # SpriteForge
@@ -27,6 +27,8 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
    - `tileset_grass.json`: 47-tile blob autotile from an RPG Maker A2-style source
    - `potion.json`: hue-shifted `$ramps`, `shade` rim lighting and `dither`
    - `imported_orb.json`: reference PNG converted to palette pixel art (`image`)
+   - `kit_knight.json`, `kit_wizard.json`, `kit_goblin.json`, `kit_skeleton.json`, `kit_custom.json`: chibi kit characters
+   - `env_props.json`, `env_village.json`: material generators (trees, rocks, masonry, roof, decor, window, door)
    - `vfx_explosion.json`: white flash → cooling ramp → eroding violet smoke, shockwave ring, sparks
    - `vfx_fire.json`: seamless additive fire loop (S-flow tongues, looping embers)
    - `vfx_slash.json`, `vfx_hit.json`: additive impact effects (fast-in/slow-out, hollow ring, sparks)
@@ -43,6 +45,32 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
 5. **Deliver**: list the output files and give engine import notes (below). Show the preview or GIF to the user. If they use Unity, offer the importer (see *Unity*).
 
 If Pillow is missing: `python -m pip install pillow`.
+
+## Asset-pack quality: use the kit and the material generators
+
+For RPG/top-down/side-view games that should look like a commercial asset pack (chibi character rosters, garden ruins, villages, farms), do not draw from bare rectangles. Start from these:
+
+- **Chibi characters**: `spriteforge.py kit <out.json> --preset knight` (presets: knight, soldier, warrior, wizard, rogue, archer, princess, viking, goblin, orc, skeleton). Or mix pieces: `--head soldier --top plume --body tabard --arms armor --legs armor --weapon axe --shield round --primary gold --metal steel --skin goblin --role enemy`. `kit --list` shows every piece and colour.
+  - Pieces are hand-drawn pixel maps on one 28×28 skeleton (feet on row 24, big head, 3/4 view facing right). Each piece is outlined on its own (`self_outline`), so arms and weapons keep their line over the body.
+  - Colour slots (skin, hair, primary, secondary, metal) recolour through the `forge` palette ramps.
+  - The kit builds idle (sub-pixel breathing), walk, jump, attack (smear; enemies get a 260 ms wind-up), hurt and death, plus flash and silhouette sheets, and it passes lint.
+  - For a new character type, add pieces in the same style to `scripts/sfkit.py` rather than starting from scratch.
+- **Environment props and scenes**: use the `forge` palette (`"palette": {"$base": "forge"}`: named ramps `g*` grass, `l*` leaves, `s*` stone, `w*` wood, `r*` roof, `a*` water, `k*` skin, `m*` metal, `o*` gold, `c*` red, `b*` blue, `p*` purple, `d*` dirt, `n*` bone, `e*` goblin, `ink`, `shadow`). Then use the generator shapes:
+  - `ground`: soft painted patches, not noise.
+  - `tree`: round, pine or bush, with trunk, clustered foliage and a ground shadow.
+  - `foliage`: hedges and crowns.
+  - `rock`: faceted, with creases, occlusion, a lit rim and moss.
+  - `masonry`: bricks, blocks, flagstone, cobble, planks and shingles.
+  - `decor`: grass tufts, tiny flowers, pebbles and sparkles, with `only_on` to keep them on grass.
+  - `window` and `door`.
+  - See `env_props.json` (one of each) and `env_village.json` (a composed scene).
+
+Style rules the references share (check them on every asset):
+1. **One light, top-left, everywhere.** Lit edges up/left, dark edges and creases down/right, soft semi-transparent `shadow` under everything that stands on the ground (characters, trees, rocks, walls, houses).
+2. **Material ramps of 3–6 hue-shifted steps**, warm lights and cool darks, and the same ramps reused across props so the set looks like one pack.
+3. **Ink outline on characters and standing props**; ground surfaces (grass, paths, floors) have no outline. Interior lines between parts come from per-part outlines.
+4. **Clusters, not noise**: foliage in round leaf clumps, stone in bevelled blocks, grass variation in big soft patches. Small details (flowers, tufts, pebbles) are sprinkled sparsely with even spacing.
+5. **Chibi characters ~16–20 px tall in a 24–32 px cell**: head about half the height, 2 px limbs, weapons oversized and held away from the body, a readable silhouette per class.
 
 ## Quality rules (apply them to every sprite and animation)
 
