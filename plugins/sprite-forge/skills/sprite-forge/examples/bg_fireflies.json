@@ -1,0 +1,115 @@
+{
+  "name": "firefly",
+  "size": [
+    3,
+    3
+  ],
+  "scale": 1,
+  "background": {
+    "depth": 0,
+    "role": "prop",
+    "seamless": false
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0.5
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "glow",
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "points",
+              "points": [
+                [
+                  1,
+                  1
+                ]
+              ],
+              "fill": "6"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "points",
+              "points": [
+                [
+                  1,
+                  1
+                ]
+              ],
+              "fill": "5"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "points",
+              "points": [
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  2,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ]
+              ],
+              "fill": "6"
+            },
+            {
+              "type": "points",
+              "points": [
+                [
+                  1,
+                  1
+                ]
+              ],
+              "fill": "4"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "blink": {
+      "frames": 4,
+      "durations": [
+        300,
+        200,
+        300,
+        200
+      ],
+      "tracks": {
+        "glow": {
+          "variant": [
+            0,
+            1,
+            2,
+            1
+          ]
+        }
+      }
+    }
+  }
+}

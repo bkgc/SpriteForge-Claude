@@ -1,0 +1,119 @@
+{
+  "name": "forest_clouds",
+  "size": [
+    256,
+    144
+  ],
+  "scale": 1,
+  "background": {
+    "depth": 0.85,
+    "scroll": 4,
+    "scene": "forest",
+    "haze": {
+      "color": "e",
+      "amount": 0.2
+    },
+    "role": "sky"
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "clouds",
+      "shapes": [
+        {
+          "type": "blob",
+          "center": [
+            40,
+            44
+          ],
+          "r": 16,
+          "squash": 0.4,
+          "lobes": 4,
+          "jitter": 0.12,
+          "seed": 1,
+          "fill": "e"
+        },
+        {
+          "type": "blob",
+          "center": [
+            42,
+            43
+          ],
+          "r": 13,
+          "squash": 0.35,
+          "lobes": 3,
+          "jitter": 0.12,
+          "seed": 2,
+          "fill": "d"
+        },
+        {
+          "type": "blob",
+          "center": [
+            120,
+            30
+          ],
+          "r": 11,
+          "squash": 0.4,
+          "lobes": 4,
+          "jitter": 0.12,
+          "seed": 3,
+          "fill": "e"
+        },
+        {
+          "type": "blob",
+          "center": [
+            122,
+            29
+          ],
+          "r": 8,
+          "squash": 0.35,
+          "lobes": 3,
+          "jitter": 0.12,
+          "seed": 4,
+          "fill": "d"
+        },
+        {
+          "type": "blob",
+          "center": [
+            205,
+            52
+          ],
+          "r": 18,
+          "squash": 0.4,
+          "lobes": 4,
+          "jitter": 0.12,
+          "seed": 5,
+          "fill": "e"
+        },
+        {
+          "type": "blob",
+          "center": [
+            207,
+            51
+          ],
+          "r": 15,
+          "squash": 0.35,
+          "lobes": 3,
+          "jitter": 0.12,
+          "seed": 6,
+          "fill": "d"
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "idle": {
+      "frames": 1,
+      "tracks": {}
+    }
+  }
+}

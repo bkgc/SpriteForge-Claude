@@ -255,6 +255,7 @@ class TestUI(unittest.TestCase):
             out = sf.install_unity(tmp)
             for f in ("Editor/SpriteForgeImporter.cs", "Runtime/SpriteForgeBar.cs", "Runtime/SpriteForgeVFX.cs",
                       "Shaders/SpriteForgeAdditive.shader",
+                      "Shaders/SpriteForgeScrollUV.shader", "Runtime/SpriteForgeParallax.cs",
                       "Runtime/SpriteForgeUITransition.cs", "Runtime/SpriteForgeBob.cs"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "Assets", "SpriteForge", f)), f)
             self.assertIn("SpriteForgeBar.cs", out)
@@ -314,6 +315,58 @@ class TestVFX(unittest.TestCase):
             cache = {}
             rendered = {an: sf.anim_frames(s, pal, a, cache) for an, a in anims.items()}
             self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+
+
+class TestBackground(unittest.TestCase):
+    def test_ridge_and_scatter_wrap(self):
+        pal = sf.build_palette("sweetie16")
+        img = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+        sf.draw_shapes(img, [{"type": "ridge", "base": 16, "amp": 6, "seed": 3, "fill": "f",
+                              "trees": {"spacing": 9, "height": [6, 9], "width": [3, 5]}},
+                             {"type": "scatter", "box": [0, 0, 63, 8], "count": 15, "seed": 2, "fill": "d"}], pal, "t")
+        px = img.load()
+        same = sum(1 for y in range(32) if (px[0, y][3] > 0) == (px[63, y][3] > 0))
+        self.assertGreaterEqual(same, 28)  # the right edge continues into the left edge
+
+    def test_haze_keeps_colour_count(self):
+        pal = sf.build_palette("sweetie16")
+        img = Image.new("RGBA", (8, 8), pal["0"])
+        img.paste(Image.new("RGBA", (4, 8), pal["6"]), (0, 0))
+        hz = sf.apply_haze(img, pal["e"], 0.5)
+        self.assertEqual(len(hz.getcolors()), 2)
+        self.assertLess(math.dist(hz.getpixel((6, 0))[:3], pal["e"][:3]), math.dist(pal["0"][:3], pal["e"][:3]))
+
+    def test_background_lint(self):
+        s = spec(size=[32, 16], outline={"color": "0"}, background={"depth": 0.8},
+                 parts=[{"id": "a", "shapes": [{"type": "rect", "box": [0, 4, 20, 15], "fill": "0"},
+                                               {"type": "rect", "box": [21, 4, 31, 15], "fill": "c"}]}],
+                 animations={"idle": {"frames": 2, "fps": 12, "tracks": {}}})
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("outline", "near-black", "near-white", "haze", "right edge", "150-300 ms"):
+            self.assertIn(needle, text)
+
+    def test_tileset_variants(self):
+        s = sf.load_spec(os.path.join(SKILL, "examples", "tileset_grass.json"))
+        pal, _ = sf.validate(s)
+        with tempfile.TemporaryDirectory() as td:
+            r = sf.render_tileset(s, pal, td, 2)
+            self.assertEqual((r["tiles"], r["variants"]), (141, 3))
+            meta = json.load(open(os.path.join(td, "grass_tileset.json")))
+            self.assertEqual({t["variant"] for t in meta["tiles"]}, {0, 1, 2})
+
+    def test_background_examples_are_lint_clean(self):
+        names = ("bg_sky", "bg_clouds", "bg_mountains", "bg_forest_far", "bg_forest_near", "bg_foreground",
+                 "bg_waterfall", "bg_fireflies")
+        specs = []
+        for name in names:
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
+            specs.append(s)
+        self.assertEqual(sf.lint_scene([d for d in specs if d["background"].get("role") != "prop"]), [])
 
 
 class TestGolden(unittest.TestCase):

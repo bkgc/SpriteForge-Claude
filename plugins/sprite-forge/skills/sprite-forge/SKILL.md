@@ -1,6 +1,6 @@
 ---
 name: sprite-forge
-description: Create pixel-art game sprites, game UI, VFX (explosions, fire, magic, slashes, impacts, smoke, dust) and autotile tilesets (sprites/tiles up to 256x256) and animate them, locally and for free. Covers characters with full rigs (idle, walk, run, attack, hurt, death), 4-direction top-down sprites, enemies with colour variants and hit-flash, items, props, effects, UI (buttons with states, 9-slice panels, icons, banners, pixel-font text with Spanish accents), 47-tile blob tilesets, and converting a reference image to palette pixel art. Exports spritesheets + JSON, per-state PNGs, GIFs, and auto-imports into Unity (slicing, 9-slice, AnimationClips, Animator). Use when the user asks to make, draw, design or animate any 2D game art.
+description: Create pixel-art game sprites, game UI, VFX (explosions, fire, magic, slashes, impacts, smoke, dust), parallax backgrounds and autotile tilesets (sprites/tiles up to 256x256) and animate them, locally and for free. Covers characters with full rigs (idle, walk, run, attack, hurt, death), 4-direction top-down sprites, enemies with colour variants and hit-flash, items, props, effects, UI (buttons with states, 9-slice panels, icons, banners, pixel-font text with Spanish accents), 47-tile blob tilesets, and converting a reference image to palette pixel art. Exports spritesheets + JSON, per-state PNGs, GIFs, and auto-imports into Unity (slicing, 9-slice, AnimationClips, Animator). Use when the user asks to make, draw, design or animate any 2D game art.
 ---
 
 # SpriteForge
@@ -158,8 +158,43 @@ Every effect spec gets a `"vfx"` block: `{"blend": "additive" | "normal", "layer
 
 - **Blend mode**: `"blend": "additive"` for light, fire, lightning, magic and sparks. The importer builds `<name>_VFX.prefab` with the `SpriteForge/Additive` material (unlit, Point-sampled, works in Built-in and URP). Use `"normal"` for smoke, dust and liquids.
 - **Sprites + engine particles**: draw the main shape frame by frame and leave random sparks, residual smoke and footstep dust to Unity's Particle System, using pixel sprites from `vfx_particles.json` (1×1, 2×2, 3×3). Then use *Tools → SpriteForge → VFX → Create Pixel Spark Particles From Selected Sprite* (additive, exact pixel size, no size/colour fades) and parent the result under the VFX prefab.
-- **Sorting**: *Tools → SpriteForge → VFX → Create Sorting Layers* adds GroundFX < Characters < VFX. `"layer": "back"` puts dust and ground effects under the characters and `"front"` puts impacts, slashes and explosions on top. Without those layers the prefab uses sortingOrder −10 / +10.
+- **Sorting**: *Tools → SpriteForge → Create Sorting Layers* adds Background < GroundFX < Characters < VFX < Foreground. `"layer": "back"` puts dust and ground effects under the characters and `"front"` puts impacts, slashes and explosions on top. Without those layers the prefab uses sortingOrder −10 / +10.
 - The prefab's `SpriteForgeVFX` plays on enable (randomly flipping X for variety), plays child particle systems, and destroys or disables itself when done (or loops for fire/auras).
+
+## Background rules (static and animated backgrounds, parallax layers)
+
+Golden rule: **the background has less contrast and less saturation than the characters**, it is split into **3–5 parallax planes**, and its animation is **subtle, slow and cyclic**. Every background spec gets a `"background"` block: `{"depth": 0..1, "scene": "forest", "haze": {"color": <sky colour>, "amount": 0..1}, "role": "sky" | "layer" | "foreground" | "prop", "seamless": true, "scroll": <px/s>}`. Depth runs from 1 (farthest sky) through 0 (gameplay plane) to −1 (foreground). Lint then runs the background checks below, and rendering all layers of a scene together (`render bg_*.json`) adds the scene checks.
+
+### 1. Visual hierarchy and depth (readability)
+
+- **Low contrast behind, high contrast in front.** Deep blacks, bright whites and very saturated colours are reserved for the player, enemies and solid platforms. Decorative layers use softer, muted, pastel tones. Lint warns about near-black, near-white and high median saturation on layers behind the action, and about contrast above a limit that tightens with depth. A small moon, sun or stars are fine.
+- **Atmospheric perspective.** The farther a layer is, the closer its colours sit to the sky/fog colour: set `haze` with more `amount` for farther layers (e.g. mountains 0.6–0.7, far forest 0.3–0.4, near 0.1). Haze remaps each colour once, so the layer keeps its colour count. The scene check warns when a farther layer stands out from the sky more than a nearer one.
+- **Parallax layers.** Never one flat picture when the camera moves: draw separate specs for sky, far mountains, mid forest, near structures and a foreground silhouette, all with the same `scene`. Lint warns when a scene has fewer than 3 layers behind the action.
+- **No outlines** on clouds, distant trees or background rocks; lint warns when a background has `outline`.
+
+### 2. Composition, tilesets and repetition
+
+- **Seamless looping.** Layers that repeat horizontally must match pixel for pixel from the right edge to the left. `ridge` (mountains, hills, tree lines, cloud banks, city edges) and `scatter` (stars, distant windows) wrap by construction. Keep other shapes (blobs, circles) away from the sides. Lint compares the edge columns, and `"seamless": false` marks a one-off layer.
+- **Detail density.** Group details (bricks, leaves, cracks) into a few spots and leave wide flat colour or clean banded gradients so the eye can rest. Lint warns when more than 30% of the pixels sit on a colour change. Prefer banded (non-dithered) sky gradients for big areas.
+- **Modular tilesets for the playable terrain** (16×16 or 32×32) with top/bottom edges, corners and fills: use the 47-tile autotile (`tileset`) with `"variants": 2-3`. Variants are alternates of every tile, taken from frames 0..n−1 of the first animation (put the extra details in a part with `variants`). Lint suggests variants when a tileset has none.
+- **One light source.** Choose a single main light (sun, moon, torches) and put every highlight (`ridge.highlight`, rim pixels) and shadow on the same side.
+
+### 3. Ambient animation (living backgrounds)
+
+- **Slow, cyclic loops**: 150–300 ms per frame (`durations`); lint warns below 150 ms.
+- **Good candidates**:
+  - *Water and waterfalls*: 3–4 frame loops that move bright streaks or foam down. Repeat the streak pattern every N px and move it N/frames per frame so the loop is seamless (see `bg_waterfall.json`).
+  - *Foliage and grass*: tips sway 1–2 px. Use `ridge.trees.sway` -1/0/1 in `variants` and cycle them `[0, 1, 0, 2]`.
+  - *Sky and clouds*: scroll by code (`"scroll": px/s` goes to the Unity prefab; no frames needed). Stars twinkle between 1 and 3 px with `scatter` `phase` variants.
+  - *Lights and atmosphere*: distant flickering torches, chimney smoke, light shafts changing opacity slightly (reuse the VFX tools at slow timings).
+- **Ambient particles stay separate.** Falling leaves, fireflies and floating dust are not baked into a layer. Draw one small sprite (`bg_fireflies.json`) and use *Tools → SpriteForge → Backgrounds → Create Ambient Particles From Selected Sprite*. Lint warns when a background contains `particles`.
+
+### 4. Engine setup (Unity)
+
+- **No seams between tiles**: *Tools → SpriteForge → Backgrounds → Setup Pixel Perfect Camera* (URP or the 2D Pixel Perfect package, PPU from the selected sprite) plus *Create Sprite Atlas* (2 px padding) for tiles.
+- **Pixel-snapped parallax**: every background spec imports as `<name>_BG.prefab` with `SpriteForgeParallax` (parallax = depth, offset from the camera rounded to whole pixels, endless horizontal repeat for seamless layers, `scroll` → auto-scroll). The prefab is drawn Tiled at 3× width and sorted on the Background/Foreground sorting layers by depth.
+- **Wrap Mode Repeat + UV offset**: seamless layer textures import with Wrap Mode U = Repeat. For endless sky/clouds/fog on a Quad, use the `SpriteForge/ScrollUV` material, which scrolls whole texels and needs the texture kept out of Sprite Atlases, instead of duplicating objects.
+- Example scene: `bg_sky`, `bg_clouds`, `bg_mountains`, `bg_forest_far`, `bg_forest_near` (breeze loop), `bg_foreground`, plus `bg_waterfall` and `bg_fireflies`. All are 256×144 (one screen at 256×144); render them together to get the scene checks.
 
 ## Tilesets (autotile)
 

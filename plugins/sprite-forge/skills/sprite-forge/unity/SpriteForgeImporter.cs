@@ -21,7 +21,12 @@
 // UI specs (with a "ui" block) get AnimationClips that drive a UI Image instead of a SpriteRenderer.
 // VFX specs (with a "vfx" block) also get <name>_VFX.prefab: additive material for "blend": "additive",
 // sorting layer GroundFX/VFX for "layer": "back"/"front", and the SpriteForgeVFX player.
-//        Tools > SpriteForge > VFX > Create Sorting Layers / Create Pixel Spark Particles From Selected Sprite
+//        Tools > SpriteForge > VFX > Create Pixel Spark Particles From Selected Sprite
+// Background specs (with a "background" block) get <name>_BG.prefab: Tiled 3x wide for seamless layers,
+// Background/Foreground sorting by depth, SpriteForgeParallax (pixel-snapped parallax and auto-scroll);
+// seamless layer textures import with Wrap Mode U = Repeat for the SpriteForge/ScrollUV shader.
+//        Tools > SpriteForge > Create Sorting Layers (Background, GroundFX, Characters, VFX, Foreground)
+//        Tools > SpriteForge > Backgrounds > Setup Pixel Perfect Camera / Create Ambient Particles
 
 #if UNITY_EDITOR
 using System;
@@ -42,13 +47,15 @@ namespace SpriteForge.EditorTools
     [Serializable] internal class SFUnity { public float ppu; public float[] pivot; }
     [Serializable] internal class SFUi { public int[] reference_resolution; public int grid; }
     [Serializable] internal class SFVfx { public string blend; public string layer; }
+    [Serializable] internal class SFBackground { public float depth; public string role; public bool seamless; public float scroll; }
     [Serializable] internal class SFMeta
     {
         public string app; public string image; public SFSize size; public SFSize cell; public SFSize tile;
         public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public SFUi ui; public SFVfx vfx;
+        public SFBackground background;
         public string variant_of;
     }
-    [Serializable] internal class SFTile { public int index, mask, x, y, w, h; }
+    [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFMeta meta; }
 
     internal enum SFKind { None, Sheet, Tileset, Single }
@@ -78,7 +85,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -146,6 +153,11 @@ namespace SpriteForge.EditorTools
             ti.mipmapEnabled = false;
             ti.alphaIsTransparency = true;
             ti.spritePixelsPerUnit = info.Ppu;
+            SFBackground bgm = info.doc.meta.background;
+            bool repeat = bgm != null && !string.IsNullOrEmpty(bgm.role) && bgm.seamless && bgm.role != "prop";
+            // seamless background layers repeat horizontally (UV scrolling with SpriteForge/ScrollUV)
+            ti.wrapModeU = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            ti.wrapModeV = TextureWrapMode.Clamp;
 
             var settings = new TextureImporterSettings();
             ti.ReadTextureSettings(settings);
@@ -312,6 +324,13 @@ namespace SpriteForge.EditorTools
                 if (vfx != null && (!string.IsNullOrEmpty(vfx.blend) || !string.IsNullOrEmpty(vfx.layer)))
                     SpriteForgeVfxPrefab.Build(info, animDir, ctrl, clips[0], sprites);
             }
+            SFBackground bg = info.doc.meta.background;
+            if (bg != null && !string.IsNullOrEmpty(bg.role) && string.IsNullOrEmpty(info.doc.meta.variant_of))
+            {
+                AnimatorController bgCtrl = clips.Count > 0
+                    ? AssetDatabase.LoadAssetAtPath<AnimatorController>($"{animDir}/{info.prefix}.controller") : null;
+                SpriteForgeBackgroundPrefab.Build(info, dir.Replace('\\', '/'), bgCtrl, sprites);
+            }
             AssetDatabase.SaveAssets();
             Debug.Log($"SpriteForge: imported {info.prefix} ({clips.Count} animation clips)");
         }
@@ -385,31 +404,184 @@ namespace SpriteForge.EditorTools
         }
     }
 
+    // A parallax layer prefab for each background spec: SpriteRenderer (Tiled 3x wide for seamless layers so
+    // it never runs out while the camera moves), Background/Foreground sorting by depth, an Animator for
+    // ambient loops, and SpriteForgeParallax (pixel-snapped parallax + optional auto-scroll).
+    internal static class SpriteForgeBackgroundPrefab
+    {
+        internal static void Build(SFInfo info, string dir, AnimatorController ctrl, Dictionary<string, Sprite> sprites)
+        {
+            SFBackground bg = info.doc.meta.background;
+            bool front = bg.role == "foreground" || bg.depth < 0;
+            bool tiled = bg.seamless && bg.role != "prop";
+            var go = new GameObject(info.prefix + "_BG");
+            try
+            {
+                var sr = go.AddComponent<SpriteRenderer>();
+                SFTag tag = info.doc.frameTags[0];
+                if (sprites.TryGetValue(info.doc.frames[tag.from].filename, out Sprite first)) sr.sprite = first;
+                if (tiled && sr.sprite != null)
+                {
+                    sr.drawMode = SpriteDrawMode.Tiled;
+                    sr.tileMode = SpriteTileMode.Continuous;
+                    Vector2 sz = sr.sprite.rect.size / sr.sprite.pixelsPerUnit;
+                    sr.size = new Vector2(sz.x * 3f, sz.y);
+                }
+                string layer = front ? "Foreground" : "Background";
+                if (SpriteForgeVfxPrefab.HasSortingLayer(layer)) sr.sortingLayerName = layer;
+                // farther layers draw first; without the sorting layers use a low/high order instead
+                int order = Mathf.RoundToInt(-bg.depth * 100f);
+                sr.sortingOrder = SpriteForgeVfxPrefab.HasSortingLayer(layer) ? order : (front ? 1000 : -1000) + order;
+                if (ctrl != null) go.AddComponent<Animator>().runtimeAnimatorController = ctrl;
+
+                Type comp = Type.GetType("SpriteForge.SpriteForgeParallax, Assembly-CSharp");
+                if (comp != null)
+                {
+                    var so = new SerializedObject(go.AddComponent(comp));
+                    so.FindProperty("parallax").floatValue = bg.depth;
+                    so.FindProperty("autoScrollPxPerSec").floatValue = bg.scroll;
+                    so.FindProperty("pixelsPerUnit").floatValue = info.Ppu;
+                    so.FindProperty("repeatX").boolValue = tiled;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+                PrefabUtility.SaveAsPrefabAsset(go, $"{dir}/{info.prefix}_BG.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+    }
+
     internal static class SpriteForgeMenu
     {
+        // ---------- Backgrounds
+        const string PpcMenu = "Tools/SpriteForge/Backgrounds/Setup Pixel Perfect Camera/";
+        [MenuItem(PpcMenu + "256x144")] static void P256() => SetupPixelPerfectCamera(256, 144);
+        [MenuItem(PpcMenu + "320x180")] static void P320() => SetupPixelPerfectCamera(320, 180);
+        [MenuItem(PpcMenu + "384x216")] static void P384() => SetupPixelPerfectCamera(384, 216);
+        [MenuItem(PpcMenu + "480x270")] static void P480() => SetupPixelPerfectCamera(480, 270);
+        [MenuItem(PpcMenu + "640x360")] static void P640() => SetupPixelPerfectCamera(640, 360);
+
+        // Pixel Perfect Camera snaps the camera and sprites to the pixel grid: no seams between tiles, no
+        // jitter on parallax layers. Uses the URP component when URP is installed, else the 2D package one.
+        static void SetupPixelPerfectCamera(int w, int h)
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "No camera tagged MainCamera in the open scene.", "OK");
+                return;
+            }
+            Type t = Type.GetType("UnityEngine.Rendering.Universal.PixelPerfectCamera, Unity.RenderPipelines.Universal.Runtime")
+                     ?? Type.GetType("UnityEngine.U2D.PixelPerfectCamera, Unity.2D.PixelPerfect");
+            if (t == null)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "Pixel Perfect Camera not found. Install URP (2D Renderer) or the " +
+                                            "'2D Pixel Perfect' package from the Package Manager.", "OK");
+                return;
+            }
+            int ppu = 16;
+            Sprite sel = Selection.activeObject as Sprite;
+            if (sel == null && Selection.activeObject != null)
+                sel = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(Selection.activeObject)).OfType<Sprite>().FirstOrDefault();
+            if (sel != null) ppu = Mathf.RoundToInt(sel.pixelsPerUnit);
+            Component ppc = cam.GetComponent(t);
+            if (ppc == null) ppc = Undo.AddComponent(cam.gameObject, t);
+            Undo.RecordObject(ppc, "SpriteForge pixel perfect camera");
+            t.GetProperty("assetsPPU")?.SetValue(ppc, ppu);
+            t.GetProperty("refResolutionX")?.SetValue(ppc, w);
+            t.GetProperty("refResolutionY")?.SetValue(ppc, h);
+            EditorUtility.SetDirty(ppc);
+            Debug.Log($"SpriteForge: Pixel Perfect Camera {w}x{h} @ {ppu} PPU (select a sprite first to use its PPU). " +
+                      "Also pack tiles into a Sprite Atlas with 2 px padding (Tools > SpriteForge > Create Sprite Atlas) " +
+                      "to stop 1 px seams between tiles.");
+        }
+
+        [MenuItem("Tools/SpriteForge/Backgrounds/Create Ambient Particles From Selected Sprite")]
+        static void CreateAmbient()
+        {
+            Sprite sprite = Selection.activeObject as Sprite;
+            if (sprite == null && Selection.activeObject != null)
+                sprite = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(Selection.activeObject))
+                                      .OfType<Sprite>().FirstOrDefault();
+            if (sprite == null)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "Select a small sprite (firefly, leaf, dust mote, snowflake) in the Project window.", "OK");
+                return;
+            }
+            var go = new GameObject("AmbientParticles");
+            Undo.RegisterCreatedObjectUndo(go, "SpriteForge ambient particles");
+            Camera cam = Camera.main;
+            if (cam != null) go.transform.SetParent(cam.transform, false); // covers the screen wherever the camera goes
+            go.transform.localPosition = new Vector3(0, 0, 10);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4f, 8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
+            main.startSize = sprite.rect.width / sprite.pixelsPerUnit;
+            main.maxParticles = 40;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission;
+            em.rateOverTime = 4f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            float hh = cam != null && cam.orthographic ? cam.orthographicSize : 5f;
+            float hw = hh * (cam != null ? cam.aspect : 16f / 9f);
+            shape.scale = new Vector3(hw * 2.2f, hh * 2.2f, 0.1f);
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.15f;
+            noise.frequency = 0.3f;
+            noise.scrollSpeed = 0.1f;
+            var sheet = ps.textureSheetAnimation;
+            sheet.enabled = true;
+            sheet.mode = ParticleSystemAnimationMode.Sprites;
+            sheet.AddSprite(sprite);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            if (SpriteForgeVfxPrefab.HasSortingLayer("Foreground")) r.sortingLayerName = "Foreground";
+            Selection.activeGameObject = go;
+            Debug.Log("SpriteForge: created AmbientParticles (slow drifting sprites over the whole view). Use the additive " +
+                      "material for fireflies; set gravity ~0.05 for falling leaves.");
+        }
+
         // ---------- VFX
-        [MenuItem("Tools/SpriteForge/VFX/Create Sorting Layers (GroundFX, Characters, VFX)")]
+        [MenuItem("Tools/SpriteForge/Create Sorting Layers (Background, GroundFX, Characters, VFX, Foreground)")]
         static void CreateSortingLayers()
         {
             var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
             SerializedProperty layers = tagManager.FindProperty("m_SortingLayers");
-            int added = 0;
-            foreach (string name in new[] { "GroundFX", "Characters", "VFX" }) // back -> front
+            string[] wanted = { "Background", "GroundFX", "Characters", "VFX", "Foreground" }; // back -> front
+            int Find(string n)
             {
-                bool exists = false;
                 for (int i = 0; i < layers.arraySize; i++)
-                    if (layers.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue == name) exists = true;
-                if (exists) continue;
-                layers.InsertArrayElementAtIndex(layers.arraySize);
-                SerializedProperty e = layers.GetArrayElementAtIndex(layers.arraySize - 1);
-                e.FindPropertyRelative("name").stringValue = name;
+                    if (layers.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue == n) return i;
+                return -1;
+            }
+            int added = 0;
+            for (int w = 0; w < wanted.Length; w++)
+            {
+                if (Find(wanted[w]) >= 0) continue;
+                // insert right after the previous wanted layer (or before the next one) to keep the order
+                int at = layers.arraySize;
+                int prev = w > 0 ? Find(wanted[w - 1]) : -1;
+                if (prev >= 0) at = prev + 1;
+                else
+                    for (int k = w + 1; k < wanted.Length; k++)
+                        if (Find(wanted[k]) >= 0) { at = Find(wanted[k]); break; }
+                layers.InsertArrayElementAtIndex(Mathf.Min(at, layers.arraySize));
+                SerializedProperty e = layers.GetArrayElementAtIndex(Mathf.Min(at, layers.arraySize - 1));
+                e.FindPropertyRelative("name").stringValue = wanted[w];
                 e.FindPropertyRelative("uniqueID").intValue = (int)(UnityEngine.Random.value * int.MaxValue) + 1;
                 added++;
             }
             tagManager.ApplyModifiedProperties();
-            Debug.Log($"SpriteForge: added {added} sorting layer(s). Put characters on 'Characters'; footstep dust and " +
-                      "ground effects use 'GroundFX' (behind), impacts/slashes/explosions use 'VFX' (in front). " +
-                      "Reimport VFX to update their prefabs.");
+            Debug.Log($"SpriteForge: added {added} sorting layer(s). Background: parallax layers (far to near by order); " +
+                      "GroundFX: dust and shadows under characters; Characters; VFX: impacts and explosions; " +
+                      "Foreground: silhouettes in front. Reimport VFX/backgrounds to update their prefabs.");
         }
 
         [MenuItem("Tools/SpriteForge/VFX/Create Pixel Spark Particles From Selected Sprite")]

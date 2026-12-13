@@ -11,6 +11,7 @@
   "drop_shadow": {"color": "0", "offset": [0, 1]},     // optional solid shadow under the whole sprite (UI contrast)
   "ui": {"reference_resolution": [480, 270], "grid": 4, "role": "fill"},  // marks a UI spec (lint + Unity Image clips)
   "vfx": {"blend": "additive", "layer": "front", "energy": true, "impact": true, "hollow": true},  // marks a VFX spec
+  "background": {"depth": 0.6, "scene": "forest", "haze": {"color": "e", "amount": 0.5}, "role": "layer", "seamless": true, "scroll": 0},  // parallax layer
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
   "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
   "unity": {"ppu": 16, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer (ppu in design px)
@@ -70,6 +71,8 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `points` | `points` (single pixels) |
 | `arc` | `box`, `start`, `end` (degrees, 0 = right, clockwise), `width` |
 | `blob` | `center`, `r`, `lobes` (5), `jitter` (0.22), `squash` (y scale), `spikes` (count, or a list of directions in degrees, -90 = up), `spike_len`, `seed`: an organic, asymmetric shape for blasts, smoke, flames and splashes |
+| `ridge` | `base` (y of the line), `amp`, `octaves` ([[cycles per width, weight], ...]), `seed`, `fill`, `bottom`, `highlight` (+ `highlight_every`), `trees` {`spacing`, `jitter`, `height` [min,max], `width` [min,max], `shape` pine/round, `sway`, `fill`, `seed`}: seamless silhouette (mountains, hills, tree lines, cloud banks); wraps horizontally |
+| `scatter` | `box`, `count`, `seed`, `fill`, `bright`, `period` (3), `phase`, `twinkle`: stars/specks that wrap; every `period`-th one is a 3 px plus, so `phase` variants twinkle |
 | `smear` | `center`, `r` (outer radius), `inner` (inner radius), `start` (trailing end), `end` (leading end) in degrees, `taper` (default true: thin at `start`) — a crescent motion smear |
 | `bevel` | `box`, `fill`, `light`, `dark`, `size` (bevel px, default 1), `radius`, `inset` (true = pressed look), optional `stroke` |
 | `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius`; `dither: true` (ordered dithering between bands) |
@@ -149,6 +152,18 @@ Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inn
 - `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.
 
 Particles (part field `particles`, drawn every frame in the cell, unaffected by the part's transform): `count`, `origin` [x, y], `spread` (random start offset), `angle` [min, max] degrees (0 = right, 90 = down, -90 = up), `speed` [min, max] px/frame, `drag` (0–1 slow-down per frame), `gravity` (px/frame², negative = rising embers), `life` [min, max] frames, `start` [min, max] spawn frame, `size` (list to pick from: 1, 2), `colors` (by age, hot → cool), `floor` (y where they die), `wrap` (cycle for looping animations), `seed`. A part may have `particles` plus shapes.
+
+## Background block
+
+`"background"` marks a backdrop layer: lint runs the background checks (contrast and saturation by depth, haze for far layers, no outline, seamless edges, detail density, slow loops, no baked particles). Specs rendered together with the same `scene` also get scene checks (3–5 layers, colours approach the sky with distance). `meta.background` goes into the JSON, and Unity builds `<name>_BG.prefab`.
+
+- `depth`: 1 = farthest sky … 0 = gameplay plane … −1 = foreground. It is also the parallax factor in Unity.
+- `haze`: `{"color": <sky/fog colour>, "amount": 0..1}` pulls every colour toward the sky (atmospheric perspective).
+- `role`: `sky` (sky, moon, clouds: no contrast/haze checks), `layer` (default), `foreground` (dark silhouettes allowed), `prop` (waterfall, torch, firefly: no seam or density check, not part of the scene count).
+- `seamless` (default true): the layer repeats horizontally (Tiled 3× prefab, Wrap Mode Repeat).
+- `scroll`: auto-scroll in px/s for clouds and fog (code, not frames).
+
+Tilesets: `"tileset": {"tile": 16, "variants": 3}` renders every blob tile 3 times from frames 0..2 of the first animation (alternate grass, cracks, flowers). The sheet stacks the variants, and every tile in the JSON has `"variant"`.
 
 ## UI block
 

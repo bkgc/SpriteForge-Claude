@@ -25,6 +25,10 @@
 - VFX tools: `blob` shape, `particles` (ballistic sparks/debris/embers, looping with `wrap`), `cool` track with per-part `ramp`, `erode` (inside-out clustered dissolve), `fade` (dithered transparency), `vfx` block and VFX lint checks.
 - Unity: `SpriteForge/Additive` shader, an automatic `<name>_VFX.prefab` per VFX spec (material, sorting layer, `SpriteForgeVFX` player), *Create Sorting Layers* and *Create Pixel Spark Particles* menus.
 - New examples: explosion, fire loop, slash, hit spark, dust puff and spark sprites.
+- **Background rules** built into the skill: low contrast/saturation behind the action, atmospheric perspective, 3-5 parallax layers, no outlines, seamless loops, calm detail density, tile variants, one light source, slow ambient loops (150-300 ms), ambient particles kept separate, pixel-perfect camera, pixel-snapped parallax, Repeat + UV scroll.
+- Background tools: seamless `ridge` (mountains, tree lines with `sway`, cloud banks) and `scatter` (twinkling stars) shapes, `background` block with `haze`, background lint and scene checks across layers, `tileset.variants`.
+- Unity: `<name>_BG.prefab` per background spec with `SpriteForgeParallax`, `SpriteForge/ScrollUV` shader, Repeat wrap for seamless layers, *Setup Pixel Perfect Camera*, *Create Ambient Particles* and ordered *Create Sorting Layers* (Background ... Foreground) menus.
+- New examples: a 6-layer forest parallax scene with a breeze loop, a waterfall loop and a firefly sprite; the grass tileset now has 3 variants.
 
 ## 0.2.0
 - Game UI: `bevel`, `gradient` and `text` (built-in 5x7 pixel font or a .ttf pixel font) shapes.

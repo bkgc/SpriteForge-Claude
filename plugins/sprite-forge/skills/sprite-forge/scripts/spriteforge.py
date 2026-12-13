@@ -481,6 +481,12 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                 d.polygon(smear_points(s), fill=fill or stroke)
             elif t == "blob":
                 d.polygon(blob_points(s), fill=fill, outline=stroke)
+            elif t == "ridge":
+                draw_ridge(img, s, pal)
+                d = ImageDraw.Draw(img)
+            elif t == "scatter":
+                draw_scatter(img, s, pal)
+                d = ImageDraw.Draw(img)
             elif t == "bevel":
                 draw_bevel(d, s, pal)
             elif t == "gradient":
@@ -489,7 +495,7 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                 draw_text(img, s, pal, ctx)
             else:
                 raise SpecError(f"{ctx}: unknown shape type '{t}' (rect, roundrect, ellipse, circle, "
-                                "polygon, line, points, arc, smear, blob, bevel, gradient, text)")
+                                "polygon, line, points, arc, smear, blob, ridge, scatter, bevel, gradient, text)")
         except KeyError as e:
             raise SpecError(f"{ctx}: missing field {e}")
         except (TypeError, ValueError) as e:
@@ -514,6 +520,97 @@ def smear_points(s: dict):
         outer_pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
         inner_pts.append((cx + ri * math.cos(a), cy + ri * math.sin(a)))
     return [(round(x), round(y)) for x, y in outer_pts + inner_pts[::-1]]
+
+
+def periodic_noise(n, seed, octaves):
+    """1D noise of length n that wraps (value at n == value at 0): a sum of sines with whole-number
+    frequencies, so terrain and cloud lines drawn with it tile horizontally without a seam."""
+    rnd = random.Random(seed)
+    vals, tot = [0.0] * n, 0.0
+    for k, amp in octaves:
+        ph = rnd.random() * 2 * math.pi
+        tot += amp
+        for x in range(n):
+            vals[x] += amp * math.sin(2 * math.pi * k * x / n + ph)
+    return [v / (tot or 1) for v in vals]
+
+
+def draw_ridge(img: Image.Image, s: dict, pal):
+    """Seamless background silhouette (mountains, hills, forest edge, city, cloud bank): fills from a wavy
+    top line down to `bottom` (default: canvas bottom). The line wraps, so the left and right edges match.
+    Optional `trees` are pine/round crowns standing on the line; `sway` bends their tips (1-2 px) for
+    breeze frames; `highlight` paints the lit top edge."""
+    W, H = img.size
+    px = img.load()
+    fill = color(pal, s["fill"])
+    base, amp = s["base"], s.get("amp", 6)
+    octaves = s.get("octaves", [[1, 1], [2, 0.5], [5, 0.22], [11, 0.1]])
+    line = [round(base - amp * v) for v in periodic_noise(W, s.get("seed", 1), octaves)]
+    bottom = int(s.get("bottom", H - 1))
+    for x in range(W):
+        for y in range(max(0, line[x]), min(H, bottom + 1)):
+            px[x, y] = fill
+    tr = s.get("trees")
+    if tr:
+        rnd = random.Random(tr.get("seed", s.get("seed", 1)) * 31 + 7)
+        tfill = color(pal, tr.get("fill", s["fill"]))
+        sp = max(2, int(tr.get("spacing", 8)))
+        jit = int(tr.get("jitter", sp // 3))
+        h0, h1 = tr.get("height", [8, 14])
+        w0, w1 = tr.get("width", [5, 7])
+        sway = tr.get("sway", 0)
+        kind = tr.get("shape", "pine")
+        for i in range(max(1, W // sp)):
+            cx = i * sp + rnd.randint(-jit, jit)
+            h, w = rnd.randint(h0, h1), rnd.randint(w0, w1)
+            gy = line[cx % W] + 2
+            for r in range(h):  # r = 0 at the tip
+                t = r / max(1, h - 1)
+                if kind == "round":  # round crown on top, narrow trunk below
+                    rad = w / 2
+                    dy = r - rad
+                    hw = math.sqrt(max(0.0, rad * rad - dy * dy)) if r <= 2 * rad else 0.6
+                else:
+                    hw = (w / 2) * t
+                    if r % 4 == 3 and r < h - 2:
+                        hw -= 1  # tiered pine branches
+                off = round(sway * (1 - t) ** 2)
+                y = gy - h + r
+                if not 0 <= y < H:
+                    continue
+                for xx in range(round(cx - hw + off), round(cx + hw + off) + 1):
+                    px[xx % W, y] = tfill
+    hl = s.get("highlight")
+    if hl:  # lit top edge on the ridge line (keep the light coming from one side of the scene)
+        hc = color(pal, hl)
+        every = int(s.get("highlight_every", 1))
+        for x in range(W):
+            if 0 <= line[x] < H and (every <= 1 or x % every) and px[x, line[x]] == fill:
+                px[x, line[x]] = hc
+
+
+def draw_scatter(img: Image.Image, s: dict, pal):
+    """Stars, distant windows, specks: `count` points in `box` (seeded, wraps horizontally). Every
+    `period`-th point (shifted by `phase`) is drawn as a 3-pixel plus with a `bright` centre, so variants
+    with phase 0, 1, 2 make stars twinkle between 1 and 3 pixels."""
+    W, H = img.size
+    px = img.load()
+    x0, y0, x1, y1 = s.get("box", [0, 0, W - 1, H - 1])
+    rnd = random.Random(s.get("seed", 1))
+    fill = color(pal, s["fill"])
+    bright = color(pal, s.get("bright", s["fill"]))
+    period, phase = max(1, int(s.get("period", 3))), int(s.get("phase", 0))
+    for i in range(int(s.get("count", 20))):
+        x, y = rnd.randint(x0, x1), rnd.randint(y0, y1)
+        if not 0 <= y < H:
+            continue
+        if (i + phase) % period == 0 and s.get("twinkle", True):
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                if 0 <= y + dy < H:
+                    px[(x + dx) % W, y + dy] = fill
+            px[x % W, y] = bright
+        else:
+            px[x % W, y] = fill
 
 
 def blob_points(s: dict):
@@ -1022,6 +1119,10 @@ def validate(spec):
             raise SpecError(f"a tileset canvas must be [2*tile, 3*tile] = [{2 * T}, {3 * T}] (RPG Maker A2 layout)")
         if T * scale > MAX_SIZE:
             raise SpecError(f"tile size {T * scale} exceeds the {MAX_SIZE}px limit (tile x scale)")
+        nv = ts.get("variants", 1)
+        if not isinstance(nv, int) or not 1 <= nv <= 4:
+            raise SpecError("'tileset.variants' must be 1-4 (alternate versions of every tile, from frames 0..n-1 "
+                            "of the first animation)")
     else:
         m = spec.get("margin", 0)
         if not (isinstance(m, int) and m >= 0 or isinstance(m, list) and len(m) == 4
@@ -1096,6 +1197,19 @@ def validate(spec):
         if not isinstance(ds, dict) or not (isinstance(ds.get("offset", [0, 1]), list) and len(ds.get("offset", [0, 1])) == 2):
             raise SpecError("'drop_shadow' must be {\"color\": c, \"offset\": [dx, dy]}")
         color(pal, ds.get("color", "0"))
+    bg = spec.get("background")
+    if bg is not None:
+        if not isinstance(bg, dict) or not isinstance(bg.get("depth", 0.5), (int, float)) \
+                or not -1 <= bg.get("depth", 0.5) <= 1:
+            raise SpecError("'background' must be an object with 'depth' from -1 (foreground) through 0 (gameplay "
+                            "plane) to 1 (farthest sky), e.g. {\"depth\": 0.6, \"haze\": {\"color\": \"b\", \"amount\": 0.4}}")
+        hz = bg.get("haze")
+        if hz is not None:
+            if not isinstance(hz, dict) or "color" not in hz or not 0 <= hz.get("amount", 0.5) <= 1:
+                raise SpecError("'background.haze' must be {\"color\": <sky/fog colour>, \"amount\": 0..1}")
+            color(pal, hz["color"])
+        if bg.get("role", "layer") not in ("sky", "layer", "foreground", "prop"):
+            raise SpecError("'background.role' must be sky, layer, foreground or prop")
     vfx = spec.get("vfx")
     if vfx is not None:
         if not isinstance(vfx, dict):
@@ -1173,11 +1287,31 @@ def apply_sheen(frames, sheen, pal, scale, outline_col):
 def anim_frames(spec, pal, anim, cache):
     """Render one animation: frames, post-processing (flip/reverse/pingpong) and sheen."""
     frames = post_process([render_frame(spec, pal, anim, i, cache) for i in range(anim["frames"])], anim)
+    hz = (spec.get("background") or {}).get("haze")
+    if hz:
+        frames = [apply_haze(f, color(pal, hz["color"]), hz.get("amount", 0.5)) for f in frames]
     if anim.get("sheen"):
         ol = spec.get("outline")
         oc = color(pal, ol.get("color", "0")) if ol and ol.get("mode", "solid") == "solid" else None
         frames = apply_sheen(frames, anim["sheen"], pal, spec.get("scale", 1), oc)
     return frames
+
+
+def apply_haze(img, haze, amount):
+    """Atmospheric perspective: pull every colour toward the sky/fog colour. Each colour maps to exactly
+    one new colour, so the layer keeps its colour count (no gradients or noise are introduced)."""
+    out = img.copy()
+    px = out.load()
+    cache = {}
+    for y in range(out.height):
+        for x in range(out.width):
+            c = px[x, y]
+            if c[3] == 0:
+                continue
+            if c not in cache:
+                cache[c] = tuple(int(round(c[j] + (haze[j] - c[j]) * amount)) for j in range(3)) + (c[3],)
+            px[x, y] = cache[c]
+    return out
 
 
 def margins(spec):
@@ -1454,18 +1588,30 @@ def render_tileset(spec, pal, out_dir, zoom):
     name = spec["name"]
     T = spec["tileset"]["tile"]
     sc = spec.get("scale", 1)
-    anim = {"frames": 1, "fps": 1}
-    src = render_frame(dict(spec, scale=1), pal, anim, 0, {})
-    tiles = [compose_blob_tile(src, T, m) for m in BLOB_MASKS]
+    nv = int(spec["tileset"].get("variants", 1))
+    anims_ = spec.get("animations") or {}
+    first = next(iter(anims_.values()), None)
+    srcs = []
+    for v in range(nv):
+        if first and nv > 1:
+            a_ = dict(first, frames=max(nv, first.get("frames", 1)))
+            srcs.append(render_frame(dict(spec, scale=1), pal, a_, v, {}))
+        else:
+            srcs.append(render_frame(dict(spec, scale=1), pal, {"frames": 1, "fps": 1}, 0, {}))
+    src = srcs[0]
+    var_tiles = [[compose_blob_tile(sv, T, m) for m in BLOB_MASKS] for sv in srcs]
+    tiles = var_tiles[0]
     cols = int(spec["tileset"].get("columns", 8))
     rows = math.ceil(len(tiles) / cols)
     TS = T * sc
-    sheet = Image.new("RGBA", (cols * TS, rows * TS), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (cols * TS, rows * TS * nv), (0, 0, 0, 0))
     meta_tiles = []
-    for i, (m, t) in enumerate(zip(BLOB_MASKS, tiles)):
-        x, y = (i % cols) * TS, (i // cols) * TS
-        sheet.paste(t.resize((TS, TS), Image.NEAREST), (x, y))
-        meta_tiles.append({"index": i, "mask": m, "x": x, "y": y, "w": TS, "h": TS})
+    for v, vt in enumerate(var_tiles):
+        for j, (m, t) in enumerate(zip(BLOB_MASKS, vt)):
+            i = v * len(BLOB_MASKS) + j
+            x, y = (j % cols) * TS, (v * rows + j // cols) * TS
+            sheet.paste(t.resize((TS, TS), Image.NEAREST), (x, y))
+            meta_tiles.append({"index": i, "mask": m, "variant": v, "x": x, "y": y, "w": TS, "h": TS})
     sheet_png = os.path.join(out_dir, f"{name}_tileset.png")
     sheet.save(sheet_png)
     lookup = {str(m): BLOB_MASKS.index(reduce_mask(m)) for m in range(256)}
@@ -1476,7 +1622,7 @@ def render_tileset(spec, pal, out_dir, zoom):
                             "tile": {"w": TS, "h": TS}, "columns": cols, "count": len(tiles),
                             "bitmask": "8-neighbour blob: N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128; "
                                        "corner bits only count when both adjacent edges are set",
-                            "lookup": lookup, "unity": spec.get("unity")}}, f, indent=2)
+                            "lookup": lookup, "variants": nv, "unity": spec.get("unity")}}, f, indent=2)
     # demo map preview
     grid = [[c == "#" for c in row] for row in DEMO_MAP]
     gh, gw = len(grid), len(grid[0])
@@ -1491,7 +1637,8 @@ def render_tileset(spec, pal, out_dir, zoom):
                 X, Y = x + dx, y + dy
                 if 0 <= X < gw and 0 <= Y < gh and grid[Y][X]:
                     m |= bit
-            demo.paste(tiles[BLOB_MASKS.index(reduce_mask(m))], (x * T, y * T))
+            v = ((x * 7 + y * 13) ^ (x * y)) % 5 % nv if nv > 1 else 0  # sprinkle the alternates
+            demo.paste(var_tiles[v][BLOB_MASKS.index(reduce_mask(m))], (x * T, y * T))
     z = max(1, zoom)
     bg_col = spec["tileset"].get("preview_background")
     bgc = color(pal, bg_col) if bg_col else None
@@ -1511,14 +1658,15 @@ def render_tileset(spec, pal, out_dir, zoom):
         cell.alpha_composite(img)
         prev.paste(cell, (x, y))
     y += max(demo_big.height, src_big.height) + gap
-    d.text((gap, y), f"{len(tiles)} blob tiles", fill=(235, 235, 235, 255), font=font)
+    d.text((gap, y), f"{len(tiles)} blob tiles" + (f" x {nv} variants" if nv > 1 else ""), fill=(235, 235, 235, 255), font=font)
     y += label
     cell = checkerboard(sheet_prev.width, sheet_prev.height, 8)
     cell.alpha_composite(sheet_prev)
     prev.paste(cell, (gap, y))
     prev_png = os.path.join(out_dir, f"{name}_preview.png")
     prev.save(prev_png)
-    return {"out_dir": out_dir, "tileset": sheet_png, "preview": prev_png, "tiles": len(tiles), "tile": [TS, TS]}
+    return {"out_dir": out_dir, "tileset": sheet_png, "preview": prev_png, "tiles": len(meta_tiles), "variants": nv,
+            "tile": [TS, TS]}
 
 
 # ============================================================================= output
@@ -1594,8 +1742,9 @@ def lint(spec, pal, anims, rendered):
 
     is_ui = bool(spec.get("nine_slice")) or all(a["frames"] == 1 for a in anims.values())
     is_vfx = bool(spec.get("vfx"))
+    is_bg = bool(spec.get("background"))
     spec_txt = json.dumps({k: v for k, v in spec.items() if k != "_dir"})
-    ui_like = bool(spec.get("ui")) or (not is_vfx and (is_ui or any(f'"type": "{t}"' in spec_txt
+    ui_like = bool(spec.get("ui")) or (not is_vfx and not is_bg and (is_ui or any(f'"type": "{t}"' in spec_txt
                                                               for t in ("text", "bevel", "gradient"))))
     pivot = (spec.get("unity") or {}).get("pivot")
     for an, frs in frames_by_anim.items():
@@ -1609,18 +1758,18 @@ def lint(spec, pal, anims, rendered):
             bottoms.append(bb[3] - 1)
             if not ui_like and (bb[0] == 0 or bb[1] == 0 or bb[2] == W):
                 edge = True
-        if edge and len(frs) > 1:
+        if edge and len(frs) > 1 and not is_bg:
             warns.append(f"{an}: art touches the left/right/top edge of the cell and may be cut off; add a "
                          "'margin' (e.g. [8, 8, 8, 0]) so swings, jumps and falls fit")
-        if not ui_like and not is_vfx and len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
+        if not ui_like and not is_vfx and not is_bg and len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
                 and not any(k in an for k in ("death", "die", "spawn", "appear", "vanish", "fade", "pickup", "spin",
                                              "turn", "flip", "coin")):
             warns.append(f"{an}: pixel mass varies {min(counts)}..{max(counts)} between frames; keep volume "
                          "roughly constant with squash & stretch")
-        if len(bottoms) > 1 and any(k in an for k in FIXED_BASELINE) and max(bottoms) - min(bottoms) > 0:
+        if len(bottoms) > 1 and not is_bg and any(k in an for k in FIXED_BASELINE) and max(bottoms) - min(bottoms) > 0:
             warns.append(f"{an}: lowest pixel moves between rows {min(bottoms)}..{max(bottoms)}; the feet should "
                          "stay on the ground (pivot) so the sprite does not float")
-        if pivot and bottoms and not is_ui and pivot[1] < 0.35:
+        if pivot and bottoms and not is_ui and not is_bg and pivot[1] < 0.35:
             feet = (H - 1 - bottoms[0]) / H
             if abs(feet - pivot[1]) * H > 2.5:
                 warns.append(f"{an}: unity pivot y={pivot[1]} is {abs(feet - pivot[1]) * H:.0f}px away from the "
@@ -1660,7 +1809,7 @@ def lint(spec, pal, anims, rendered):
                             and not (same(x + 2 * hx, y) and same(x, y + 2 * vy)):
                         doubles += 1
                         break
-    if stray and not is_vfx:
+    if stray and not is_vfx and not is_bg:
         warns.append(f"{stray} isolated single pixel(s) (noise); remove them unless they are sparkles/particles")
     if doubles:
         warns.append(f"{doubles} possible 'double' corner pixel(s) on 1px lines/edges; thin L-corners to clean diagonals")
@@ -1674,6 +1823,136 @@ def lint(spec, pal, anims, rendered):
         warns += lint_ui(spec, pal, anims, frames_by_anim, spec_txt)
     if is_vfx:
         warns += lint_vfx(spec, pal, anims, frames_by_anim, spec_txt)
+    if is_bg:
+        warns += lint_background(spec, pal, anims, frames_by_anim, spec_txt)
+    return warns
+
+
+def _hsl_stats(img):
+    """(luminance list, saturation list) of the opaque pixels."""
+    lums, sats = [], []
+    for r, g, b, a in img.getdata():
+        if a < 128:
+            continue
+        mx, mn = max(r, g, b) / 255, min(r, g, b) / 255
+        lums.append(luminance((r, g, b)) / 255)
+        l_ = (mx + mn) / 2
+        sats.append(0 if mx == mn else (mx - mn) / (1 - abs(2 * l_ - 1)))
+    return lums, sats
+
+
+def bg_contrast(img):
+    lums, _ = _hsl_stats(img)
+    if not lums:
+        return 0.0
+    lums.sort()
+    return lums[int(len(lums) * 0.97) - 1 if len(lums) > 30 else -1] - lums[int(len(lums) * 0.03)]
+
+
+def lint_background(spec, pal, anims, frames, spec_txt):
+    """Checks for background layers: readability (low contrast and saturation behind the action,
+    haze toward the sky with distance, no outlines), seamless edges, calm detail, slow ambient loops."""
+    warns = []
+    bg = spec["background"]
+    depth = bg.get("depth", 0.5)
+    role = bg.get("role", "layer")
+    behind = depth > 0 and role != "foreground"
+    f0 = next(iter(frames.values()))[0]
+    W, H = f0.size
+    if spec.get("outline"):
+        warns.append("background: no dark outlines on background art (clouds, far trees, rocks); outlines are for "
+                     "interactive sprites and make the scenery compete with them")
+    if behind:
+        lums, sats = _hsl_stats(f0)
+        if lums:
+            n = len(lums)
+            dark = sum(1 for v in lums if v < 0.13) / n
+            light = sum(1 for v in lums if v > 0.9) / n
+            if dark > 0.01 and depth >= 0.15:
+                warns.append(f"background: {dark:.0%} near-black pixels at depth {depth}; keep deep blacks for the "
+                             "characters, enemies and solid platforms")
+            if light > 0.01:
+                warns.append(f"background: {light:.0%} near-white pixels; keep bright whites for the characters, "
+                             "pickups and effects (a small moon/sun or stars are fine)")
+            sat = sorted(sats)[n // 2]
+            if sat > 0.55 and depth >= 0.15:
+                warns.append(f"background: median saturation {sat:.2f}; use muted, softer colours behind the action "
+                             "(saturated colours belong to the player, enemies and hazards)")
+            con = bg_contrast(f0)
+            limit = 0.65 - 0.35 * depth
+            if con > limit and role != "sky":
+                warns.append(f"background: contrast {con:.2f} is high for depth {depth} (aim < {limit:.2f}); far layers "
+                             "need less contrast than near ones")
+        if depth >= 0.4 and role not in ("sky",) and not bg.get("haze"):
+            warns.append(f"background: depth {depth} without 'haze'; pull distant layers toward the sky/fog colour "
+                         "(\"haze\": {\"color\": <sky>, \"amount\": 0.3-0.6}) for atmospheric perspective")
+    if bg.get("seamless", True) and role != "prop":
+        px = f0.load()
+
+        def diff(xa, xb):
+            return sum(1 for y in range(H) if (px[xa, y][3] >= 128) != (px[xb, y][3] >= 128)
+                       or (px[xa, y][3] >= 128 and px[xa, y][:3] != px[xb, y][:3])) / H
+        inner = sum(diff(x, x + 1) for x in range(0, W - 1, max(1, W // 32))) / len(range(0, W - 1, max(1, W // 32)))
+        seam = diff(W - 1, 0)
+        if seam > max(0.08, 3 * inner):
+            warns.append(f"background: the right edge does not continue into the left edge ({seam:.0%} of rows differ, "
+                         f"{inner:.0%} between neighbouring columns); the layer will show a seam when it repeats. Use "
+                         "'ridge'/'scatter' (they wrap) and keep other shapes away from the sides, or set "
+                         "\"seamless\": false for a one-off layer")
+    # detail density: share of opaque pixels whose right/bottom neighbour has another colour
+    px = f0.load()
+    edges = tot = 0
+    for y in range(H - 1 if role != "prop" else 0):
+        for x in range(W - 1):
+            c = px[x, y]
+            if c[3] < 128:
+                continue
+            tot += 1
+            if px[x + 1, y] != c or px[x, y + 1] != c:
+                edges += 1
+    if tot and edges / tot > 0.3:
+        warns.append(f"background: {edges / tot:.0%} of pixels sit on a colour change (busy texture); group details "
+                     "(bricks, leaves, cracks) into a few spots and leave wide flat areas for the eye to rest")
+    for an, a in anims.items():
+        if a["frames"] > 1:
+            durs = anim_durations(a)
+            if min(durs) < 150:
+                warns.append(f"{an}: ambient background loops should be slow, 150-300 ms per frame (now "
+                             f"{min(durs)} ms); fast motion behind the player distracts")
+    if '"particles"' in spec_txt:
+        warns.append("background: falling leaves, fireflies and floating dust should be separate engine particles "
+                     "(Tools > SpriteForge > Backgrounds > Create Ambient Particles), not baked into the layer")
+    return warns
+
+
+def lint_scene(specs):
+    """Checks across the layers of one parallax scene (same background.scene)."""
+    warns = []
+    layers = [(d["background"].get("depth", 0.5), d) for d in specs if d["background"].get("depth", 0.5) > 0
+              and d["background"].get("role", "layer") not in ("foreground", "prop")]
+    if len(layers) < 3:
+        warns.append(f"scene: {len(layers)} layer(s) behind the action; split the background into 3-5 parallax "
+                     "layers (sky, far mountains, mid forest, near structures, foreground) so depth reads")
+    hazes = [d["background"]["haze"]["color"] for _, d in layers if d["background"].get("haze")]
+    if not hazes:
+        return warns + ["scene: no layer has 'haze'; pull distant layers toward the sky colour so depth reads"]
+    rated = []
+    for depth, d in sorted(layers, key=lambda t: t[0]):
+        if d["background"].get("role") == "sky":
+            continue
+        pal, anims = validate(d)
+        fr = anim_frames(d, pal, next(iter(anims.values())), {})[0]
+        sky = color(pal, hazes[0])
+        ops = [c for c in fr.getdata() if c[3] >= 128]
+        if not ops:
+            continue
+        mean = [sum(c[j] for c in ops) / len(ops) for j in range(3)]
+        rated.append((depth, d["name"], math.dist(mean, sky[:3])))
+    for (d1, n1, c1), (d2, n2, c2) in zip(rated, rated[1:]):
+        if c2 > c1 + 6:
+            warns.append(f"scene: '{n2}' (depth {d2}) stands out more from the sky colour ({c2:.0f}) than the nearer "
+                         f"'{n1}' (depth {d1}, {c1:.0f}); colours must approach the sky/fog colour with distance "
+                         "(raise its haze amount)")
     return warns
 
 
@@ -1886,6 +2165,8 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
         meta_extra["ui"] = spec["ui"]
     if spec.get("vfx"):
         meta_extra["vfx"] = spec["vfx"]
+    if spec.get("background"):
+        meta_extra["background"] = dict({"depth": 0.5, "role": "layer", "seamless": True}, **spec["background"])
     if spec.get("unity"):
         u = dict(spec["unity"])
         if "ppu" in u:  # spec PPU is in design pixels; the texture is `scale` times larger
@@ -2075,6 +2356,17 @@ def main(argv=None):
                     for sp, r_ in zip(a.spec, results):
                         if sp in scales:
                             r_.setdefault("lint", []).append(msg)
+                scenes = {}
+                for sp, d in specs_.items():
+                    if d.get("background") and d["background"].get("scene"):
+                        scenes.setdefault(d["background"]["scene"], []).append(sp)
+                for scene, sps in scenes.items():
+                    if sum(1 for sp in sps if specs_[sp]["background"].get("role", "layer") != "prop") < 2:
+                        continue  # a single layer or props rendered on their own
+                    ws = lint_scene([specs_[sp] for sp in sps])
+                    for sp, r_ in zip(a.spec, results):
+                        if sp in sps:
+                            r_.setdefault("lint", []).extend(ws)
             print(json.dumps(results if many else results[0], indent=2))
         elif a.cmd == "lint":
             total = 0
@@ -2082,7 +2374,9 @@ def main(argv=None):
                 spec = load_spec(sp)
                 pal, anims = validate(spec)
                 if spec.get("tileset"):
-                    print(f"{sp}: tileset (check the demo map in the preview)")
+                    hint = "" if spec["tileset"].get("variants", 1) > 1 else \
+                        "; add \"variants\": 2-3 (alternate details) to break visible repetition"
+                    print(f"{sp}: tileset (check the demo map in the preview{hint})")
                     continue
                 cache = {}
                 rendered = {an: anim_frames(spec, pal, an_, cache) for an, an_ in anims.items()}

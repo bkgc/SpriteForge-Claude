@@ -1,0 +1,51 @@
+{
+  "frames": [
+    {
+      "filename": "forest_foreground_idle_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 144
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "forest_foreground_sheet.png",
+    "size": {
+      "w": 256,
+      "h": 144
+    },
+    "cell": {
+      "w": 256,
+      "h": 144
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      }
+    ],
+    "background": {
+      "depth": -0.4,
+      "role": "foreground",
+      "seamless": true,
+      "scene": "forest"
+    },
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0
+      ]
+    }
+  }
+}

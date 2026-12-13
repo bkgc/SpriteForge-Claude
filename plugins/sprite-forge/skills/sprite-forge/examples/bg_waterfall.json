@@ -1,0 +1,787 @@
+{
+  "name": "waterfall",
+  "size": [
+    24,
+    64
+  ],
+  "scale": 1,
+  "background": {
+    "depth": 0.2,
+    "role": "prop",
+    "scene": "forest",
+    "haze": {
+      "color": "e",
+      "amount": 0.15
+    }
+  },
+  "unity": {
+    "ppu": 16,
+    "pivot": [
+      0.5,
+      0
+    ]
+  },
+  "palette": {
+    "$base": "sweetie16"
+  },
+  "parts": [
+    {
+      "id": "body",
+      "shapes": [
+        {
+          "type": "rect",
+          "box": [
+            3,
+            0,
+            20,
+            58
+          ],
+          "fill": "9"
+        },
+        {
+          "type": "rect",
+          "box": [
+            3,
+            0,
+            4,
+            58
+          ],
+          "fill": "8"
+        },
+        {
+          "type": "rect",
+          "box": [
+            19,
+            0,
+            20,
+            58
+          ],
+          "fill": "8"
+        }
+      ]
+    },
+    {
+      "id": "streaks",
+      "shapes": [
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              -8
+            ],
+            [
+              5,
+              -5
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              -4
+            ],
+            [
+              11,
+              -2
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              -6
+            ],
+            [
+              17,
+              -4
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              -2
+            ],
+            [
+              14,
+              -7
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              0
+            ],
+            [
+              5,
+              3
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              4
+            ],
+            [
+              11,
+              6
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              2
+            ],
+            [
+              17,
+              4
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              6
+            ],
+            [
+              14,
+              1
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              8
+            ],
+            [
+              5,
+              11
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              12
+            ],
+            [
+              11,
+              14
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              10
+            ],
+            [
+              17,
+              12
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              14
+            ],
+            [
+              14,
+              9
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              16
+            ],
+            [
+              5,
+              19
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              20
+            ],
+            [
+              11,
+              22
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              18
+            ],
+            [
+              17,
+              20
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              22
+            ],
+            [
+              14,
+              17
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              24
+            ],
+            [
+              5,
+              27
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              28
+            ],
+            [
+              11,
+              30
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              26
+            ],
+            [
+              17,
+              28
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              30
+            ],
+            [
+              14,
+              25
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              32
+            ],
+            [
+              5,
+              35
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              36
+            ],
+            [
+              11,
+              38
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              34
+            ],
+            [
+              17,
+              36
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              38
+            ],
+            [
+              14,
+              33
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              40
+            ],
+            [
+              5,
+              43
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              44
+            ],
+            [
+              11,
+              46
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              42
+            ],
+            [
+              17,
+              44
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              46
+            ],
+            [
+              14,
+              41
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              48
+            ],
+            [
+              5,
+              51
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              52
+            ],
+            [
+              11,
+              54
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              50
+            ],
+            [
+              17,
+              52
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              54
+            ],
+            [
+              14,
+              49
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              56
+            ],
+            [
+              5,
+              59
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              60
+            ],
+            [
+              11,
+              62
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              58
+            ],
+            [
+              17,
+              60
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              62
+            ],
+            [
+              14,
+              57
+            ]
+          ],
+          "fill": "a"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              5,
+              64
+            ],
+            [
+              5,
+              67
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              11,
+              68
+            ],
+            [
+              11,
+              70
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "line",
+          "points": [
+            [
+              17,
+              66
+            ],
+            [
+              17,
+              68
+            ]
+          ],
+          "stroke": "d"
+        },
+        {
+          "type": "points",
+          "points": [
+            [
+              8,
+              70
+            ],
+            [
+              14,
+              65
+            ]
+          ],
+          "fill": "a"
+        }
+      ]
+    },
+    {
+      "id": "clip",
+      "shapes": []
+    },
+    {
+      "id": "foam",
+      "variants": [
+        {
+          "shapes": [
+            {
+              "type": "blob",
+              "center": [
+                12,
+                60
+              ],
+              "r": 7,
+              "squash": 0.45,
+              "lobes": 4,
+              "jitter": 0.2,
+              "seed": 1,
+              "fill": "d"
+            },
+            {
+              "type": "blob",
+              "center": [
+                12,
+                61
+              ],
+              "r": 4,
+              "squash": 0.4,
+              "lobes": 3,
+              "jitter": 0.2,
+              "seed": 4,
+              "fill": "c"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "blob",
+              "center": [
+                12,
+                60
+              ],
+              "r": 7,
+              "squash": 0.45,
+              "lobes": 4,
+              "jitter": 0.2,
+              "seed": 2,
+              "fill": "d"
+            },
+            {
+              "type": "blob",
+              "center": [
+                12,
+                61
+              ],
+              "r": 4,
+              "squash": 0.4,
+              "lobes": 3,
+              "jitter": 0.2,
+              "seed": 5,
+              "fill": "c"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "blob",
+              "center": [
+                12,
+                60
+              ],
+              "r": 7,
+              "squash": 0.45,
+              "lobes": 4,
+              "jitter": 0.2,
+              "seed": 3,
+              "fill": "d"
+            },
+            {
+              "type": "blob",
+              "center": [
+                12,
+                61
+              ],
+              "r": 4,
+              "squash": 0.4,
+              "lobes": 3,
+              "jitter": 0.2,
+              "seed": 6,
+              "fill": "c"
+            }
+          ]
+        },
+        {
+          "shapes": [
+            {
+              "type": "blob",
+              "center": [
+                12,
+                60
+              ],
+              "r": 7,
+              "squash": 0.45,
+              "lobes": 4,
+              "jitter": 0.2,
+              "seed": 4,
+              "fill": "d"
+            },
+            {
+              "type": "blob",
+              "center": [
+                12,
+                61
+              ],
+              "r": 4,
+              "squash": 0.4,
+              "lobes": 3,
+              "jitter": 0.2,
+              "seed": 7,
+              "fill": "c"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "flow": {
+      "frames": 4,
+      "durations": [
+        150,
+        150,
+        150,
+        150
+      ],
+      "tracks": {
+        "streaks": {
+          "y": [
+            0,
+            2,
+            4,
+            6
+          ]
+        },
+        "foam": {
+          "variant": [
+            0,
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    }
+  }
+}
