@@ -194,10 +194,12 @@ A level kit from one spec: terrain autotiles in several themes, background versi
            "far": true},                // seamless far-background tile per theme
   "topdown": {"themes": ["dirt", "water", "plateau"], "curves": true, "ground": ["g1","g2","g3","g4"]},
   "sky": {"ramp": ["b1","b2","a2","a3"], "night_ramp": ["ink","b0","p0","p1"], "height": 160},
-  "skyline": {"layers": 3, "width": 256, "height": 96, "ramp": ["p0","p1","m1"], "tint": "c3", "windows": "o1"},
+  "skyline": {"layers": 3, "width": 256, "height": 96, "ramp": ["p0","p1","m1"], "tint": "c3", "windows": "o1",
+              "pieces": 6},              // buildings drawn one by one, then assembled into each layer
   "foreground": {"color": "ink", "width": 256, "height": 48},
   "facades": ["brick", "glass"],        // or {"brick": {"wall": [...], "trim": [...], "awning": [...]}}
-  "props": ["pine", "barrel", {"kind": "lamp", "id": "lamp_tall"}],
+  "props": ["pine", "barrel", {"kind": "lamp", "id": "lamp_tall"}, {"kind": "torch", "animate": false}],
+  "animate": true,                       // living props and skyline (default true)
   "items": {"sword": ["iron", "gold"], "potion": ["red", "blue"]},
   "pickups": ["coin", "gem"],
   "night": {"darken": 0.42, "tint": "b0", "amount": 0.45},
@@ -206,16 +208,18 @@ A level kit from one spec: terrain autotiles in several themes, background versi
 ```
 
 - Side theme fields: `cap` (surface ramp, 4 colours, or null for none), `body` (4 colours), `pattern` dirt | stone | bricks | panels | cracks | ice | sand | water | grass | flagstone, `deco` (specks on the cap), `glow` (vein colours that stay lit at night), `seed`. Top-down theme fields: `body`, `edge` path | water | cliff, `top` (plateau grass), `pattern`.
-- Props take colour overrides: `wood`, `leaves`, `stone`, `metal`, `glow`, `red`; `seed`.
+- Props take colour overrides: `wood`, `leaves`, `stone`, `metal`, `glow`, `red`; `seed`; `animate: false` keeps one prop still.
+- Living props: pine, round_tree, palm, bush, flowers, grass_tuft and mushroom sway (base fixed), vine and chain swing, torch flickers, lamp buzzes (night, when it is lit) and traffic_light cycles green, amber, red. At night the nearer skyline layers get 4 frames with windows switching and antenna lights blinking.
 
 Outputs for each export size `S` (and again with `_night` after `S` when `night` is set):
 
 - `<name>_<S>_side_<theme>[_curves][_<bg>]_tileset.png` + `.json` and `<name>_<S>_top_<theme>[_curves]_tileset.png` + `.json`: 47-tile sets in the tileset format with `meta.rule_tiles` and `meta.scenery` (view, theme, curves, layer, lighting).
-- `<name>_<S>_atlas.png` + `.json`: platforms, pillars, bridge, ground tile, facades and props; sprites carry `group`, `set`, `part` / `kind` and `place`.
+- `<name>_<S>_atlas.png` + `.json`: platforms, pillars, bridge, ground tile, facades, props and every skyline building as its own piece (`skyline<i>_building<j>`, group `skyline`); sprites carry `group`, `set`, `part` / `kind` and `place`.
 - `<name>_<S>_items_atlas.png` + `.json`: one row per shape; sprites carry `shape` and `material`.
-- `<name>_<S>_sky_sheet`, `_skyline<i>_sheet`, `_far_<theme>_sheet`, `_foreground_sheet` (+ a single `_layer.png` each) with `meta.background` (depth, role, seamless) for the parallax prefab; `<name>_<S>_skyline_composite.png`.
+- `<name>_<S>_prop_<id>_sheet.png` + `.json`: one looping clip per living prop (tag `sway`, `swing`, `flicker`, `buzz` or `signal`), with `meta.scenery` (kind, motion) and the prop's pivot in `meta.unity`.
+- `<name>_<S>_sky_sheet`, `_skyline<i>_sheet`, `_far_<theme>_sheet`, `_foreground_sheet` (+ a single still `_layer.png` each; a living skyline sheet has a looping `layer` clip) with `meta.background` (depth, role, seamless) for the parallax prefab; `<name>_<S>_skyline_composite.png`.
 - `<name>_<S>_pickups_sheet.png` + `.json`: one row per pickup, 8 looping frames.
-- `<name>_<S>_side_demo.png`, `<name>_<S>_top_demo.png` and `<name>_preview.png`.
+- `<name>_<S>_side_demo.png`, `<name>_<S>_top_demo.png`, `<name>_side_demo.gif` (the living side scene, by day and as `<name>_night_side_demo.gif`) and `<name>_preview.png`.
 
 ## Image import
 

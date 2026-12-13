@@ -746,6 +746,71 @@ class TestScenery(unittest.TestCase):
         finally:
             shutil.rmtree(tmp)
 
+    def test_skyline_is_built_from_detailed_pieces(self):
+        body = [self.c(k) for k in ("p0", "p1", "p2")]
+        pieces = self.ss.skyline_pieces(5, 48, 0.8, 7, body)
+        self.assertEqual(len(pieces), 5)
+        for img, slots, _ in pieces:
+            self.assertIsNotNone(img.getbbox())
+            self.assertLessEqual(img.height, 48)
+            self.assertGreater(len({px for px in img.getdata() if px[3]}), 2, "a piece has more than one shade")
+        lit = self.c("o2")
+        frames = self.ss.skyline_layer(96, 48, 0.8, 7, body, windows=lit, lit=lit, pieces=pieces, frames=4)
+        self.assertEqual(len(frames), 4)
+        self.assertTrue(all(f.size == (96, 48) for f in frames))
+        self.assertNotEqual(frames[0].tobytes(), frames[1].tobytes(), "windows switch on and off")
+        self.assertEqual(frames[0].getchannel("A").tobytes(), frames[2].getchannel("A").tobytes(),
+                         "the silhouette stays put while lights change")
+        still = self.ss.skyline_layer(96, 48, 0.8, 7, body, pieces=pieces)
+        self.assertEqual(still.size, (96, 48))
+
+    def test_living_props_and_skyline_pieces_in_output(self):
+        spec = {"name": "t", "palette": "forge", "scenery": {
+            "side": {"themes": ["spring"]}, "props": ["pine", "lamp", "torch", "crate"],
+            "skyline": {"layers": 2, "width": 64, "height": 48, "pieces": 4}, "night": True}}
+        tmp = tempfile.mkdtemp()
+        try:
+            path = os.path.join(tmp, "t.json")
+            with open(path, "w") as f:
+                json.dump(spec, f)
+            out = os.path.join(tmp, "out")
+            sf.render(path, out)
+            files = set(os.listdir(out))
+            self.assertNotIn("t_16_prop_crate_sheet.json", files, "a crate has nothing to animate")
+            pine = json.load(open(os.path.join(out, "t_16_prop_pine_sheet.json"), encoding="utf-8"))
+            tag = pine["meta"]["frameTags"][0]
+            self.assertEqual((tag["name"], tag["loop"]), ("sway", True))
+            self.assertEqual(pine["meta"]["unity"]["pivot"], [0.5, 0.0])
+            sheet = Image.open(os.path.join(out, "t_16_prop_pine_sheet.png")).convert("RGBA")
+            w = pine["meta"]["cell"]["w"]
+            cells = [sheet.crop((i * w, 0, i * w + w, sheet.height)) for i in range(tag["to"] + 1)]
+            self.assertNotEqual(cells[0].tobytes(), cells[1].tobytes(), "the tree moves")
+            last = sheet.height - 1
+            self.assertEqual(cells[0].crop((0, last, w, last + 1)).tobytes(),
+                             cells[1].crop((0, last, w, last + 1)).tobytes(), "the base stays planted")
+            lamp = json.load(open(os.path.join(out, "t_16_night_prop_lamp_sheet.json"), encoding="utf-8"))
+            self.assertEqual(lamp["meta"]["scenery"]["motion"], "buzz")
+            near = json.load(open(os.path.join(out, "t_16_night_skyline2_sheet.json"), encoding="utf-8"))
+            self.assertGreater(near["meta"]["frameTags"][0]["to"], 0, "the near skyline lives at night")
+            self.assertIn("t_16_night_skyline2_layer.png", files, "a living layer keeps its still PNG")
+            atlas = json.load(open(os.path.join(out, "t_16_atlas.json"), encoding="utf-8"))
+            parts = [s for s in atlas["sprites"] if s.get("group") == "skyline"]
+            self.assertEqual(len(parts), 8, "4 buildings per layer, each its own piece")
+            self.assertTrue(all(s["w"] % 16 == 0 and s["h"] % 16 == 0 for s in parts))
+            gif = Image.open(os.path.join(out, "t_night_side_demo.gif"))
+            self.assertGreater(gif.n_frames, 4)
+            gif.close()
+            spec["scenery"]["animate"] = False
+            with open(path, "w") as f:
+                json.dump(spec, f)
+            out2 = os.path.join(tmp, "out2")
+            sf.render(path, out2)
+            files2 = set(os.listdir(out2))
+            self.assertFalse([f for f in files2 if "_prop_" in f], "animate false: still props only")
+            self.assertNotIn("t_side_demo.gif", files2)
+        finally:
+            shutil.rmtree(tmp)
+
     def test_scenery_spec_errors(self):
         for bad in ({"side": {"themes": ["mars"]}}, {"items": {"sword": ["unobtainium"]}},
                     {"items": {"spaceship": ["iron"]}}, {"props": ["ufo"]}, {"weather": True},
