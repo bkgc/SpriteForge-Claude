@@ -11,6 +11,7 @@ import glob
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import shutil
 import sys
@@ -252,12 +253,67 @@ class TestUI(unittest.TestCase):
         try:
             os.makedirs(os.path.join(tmp, "Assets"))
             out = sf.install_unity(tmp)
-            for f in ("Editor/SpriteForgeImporter.cs", "Runtime/SpriteForgeBar.cs",
+            for f in ("Editor/SpriteForgeImporter.cs", "Runtime/SpriteForgeBar.cs", "Runtime/SpriteForgeVFX.cs",
+                      "Shaders/SpriteForgeAdditive.shader",
                       "Runtime/SpriteForgeUITransition.cs", "Runtime/SpriteForgeBob.cs"):
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "Assets", "SpriteForge", f)), f)
             self.assertIn("SpriteForgeBar.cs", out)
         finally:
             shutil.rmtree(tmp)
+
+
+class TestVFX(unittest.TestCase):
+    def test_blob_is_deterministic_and_organic(self):
+        sh = {"center": [16, 16], "r": 8, "spikes": [-90], "spike_len": 5, "seed": 3}
+        a, b = sf.blob_points(sh), sf.blob_points(dict(sh))
+        self.assertEqual(a, b)
+        radii = {round(math.hypot(x - 16, y - 16)) for x, y in a}
+        self.assertGreater(len(radii), 3)                     # not a circle
+        self.assertLess(min(y for _, y in a), 16 - 8 - 2)      # the upward spike sticks out
+
+    def test_particles_fly_and_die(self):
+        ps = {"count": 6, "origin": [10, 10], "angle": [0, 0], "speed": [2, 2], "life": [3, 3], "gravity": 0,
+              "size": [1], "colors": ["c", "2"], "seed": 1}
+        pal = sf.build_palette("sweetie16")
+        imgs = [sf.draw_particles((32, 32), ps, pal, i, (0, 0), "t") for i in range(4)]
+        xs = [im.getchannel("A").getbbox()[0] if im.getchannel("A").getbbox() else None for im in imgs]
+        self.assertEqual(xs[:3], [10, 12, 14])
+        self.assertIsNone(xs[3])
+        self.assertEqual(imgs[2].getpixel((14, 10)), pal["2"])  # older particles cool down
+        wrapped = sf.draw_particles((32, 32), dict(ps, wrap=True), pal, 4, (0, 0), "t", 4)
+        self.assertIsNotNone(wrapped.getchannel("A").getbbox())
+
+    def test_cool_erode_fade(self):
+        pal = sf.build_palette("sweetie16")
+        img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+        img.paste(Image.new("RGBA", (10, 10), pal["c"]), (1, 1))
+        ramp = [pal[k] for k in "c432"]
+        self.assertEqual(sf.cool_layer(img, ramp, 1.0).getpixel((5, 5)), pal["2"])
+        er = sf.erode_layer(img, 0.5, 1)
+        self.assertEqual(er.getpixel((1, 1))[3], 255)           # edges survive longest
+        self.assertLess(sf._opaque(er), sf._opaque(img))
+        self.assertEqual(sf._opaque(sf.erode_layer(img, 1.0, 1)), 0)
+        fd = sf.dither_fade(img, 0.5)
+        self.assertEqual(sf._opaque(fd), 50)
+
+    def test_vfx_lint(self):
+        s = spec(size=[16, 16], outline={"color": "0"}, vfx={"blend": "additive"},
+                 parts=[{"id": "a", "shapes": [{"type": "circle", "center": [8, 8], "r": 5, "fill": "3"}]}],
+                 animations={"hit": {"frames": 4, "loop": False, "tracks": {"a": {"sx": [0.2, 0.5, 0.8, 1], "sy": [0.2, 0.5, 0.8, 1]}}}})
+        pal, anims = sf.validate(s)
+        rendered = {an: sf.anim_frames(s, pal, a, {}) for an, a in anims.items()}
+        text = " ".join(sf.lint(s, pal, anims, rendered))
+        for needle in ("'layer'", "outline", "white-hot", "circles", "frame 0 is tiny" if False else "first frame is tiny",
+                       "fast-in", "last frame"):
+            self.assertIn(needle, text)
+
+    def test_vfx_examples_are_lint_clean(self):
+        for name in ("vfx_explosion", "vfx_fire", "vfx_slash", "vfx_hit", "vfx_dust", "vfx_particles"):
+            s = sf.load_spec(os.path.join(SKILL, "examples", name + ".json"))
+            pal, anims = sf.validate(s)
+            cache = {}
+            rendered = {an: sf.anim_frames(s, pal, a, cache) for an, a in anims.items()}
+            self.assertEqual(sf.lint(s, pal, anims, rendered), [], name)
 
 
 class TestGolden(unittest.TestCase):

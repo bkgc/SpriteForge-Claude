@@ -1,0 +1,120 @@
+{
+  "frames": [
+    {
+      "filename": "fire_burn_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_1",
+      "frame": {
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_2",
+      "frame": {
+        "x": 48,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_3",
+      "frame": {
+        "x": 72,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_4",
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_5",
+      "frame": {
+        "x": 120,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_6",
+      "frame": {
+        "x": 144,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    },
+    {
+      "filename": "fire_burn_7",
+      "frame": {
+        "x": 168,
+        "y": 0,
+        "w": 24,
+        "h": 32
+      },
+      "duration": 83
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "fire_sheet.png",
+    "size": {
+      "w": 192,
+      "h": 32
+    },
+    "cell": {
+      "w": 24,
+      "h": 32
+    },
+    "frameTags": [
+      {
+        "name": "burn",
+        "from": 0,
+        "to": 7,
+        "direction": "forward",
+        "fps": 12,
+        "loop": true,
+        "row": 0
+      }
+    ],
+    "vfx": {
+      "blend": "additive",
+      "layer": "front",
+      "hollow": false
+    },
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.03
+      ]
+    }
+  }
+}

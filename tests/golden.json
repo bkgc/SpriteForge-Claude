@@ -13,5 +13,11 @@
   "ui_button.json": "256x80:04dd32c541b1d5ee4f025838557edec4",
   "ui_cursor.json": "48x24:634099e67c77fb910dd2d4491bc22ed9",
   "ui_icons.json": "16x96:375caec822c3113ebb7d33ed0cc3e1fb",
-  "ui_panel.json": "32x32:52e771253610b790b7988939c0c946d2"
+  "ui_panel.json": "32x32:52e771253610b790b7988939c0c946d2",
+  "vfx_dust.json": "264x18:40862a85008dd5807e4c89bb0d69e801",
+  "vfx_explosion.json": "432x48:7a20a75ee7117e1e5abce3a84ed2730b",
+  "vfx_fire.json": "192x32:5bd8af05ca4fbb8469f891c3bbd1e797",
+  "vfx_hit.json": "192x32:4a3836d1fe46d0c6bf5d10d01ec99d08",
+  "vfx_particles.json": "3x9:3c13e45c32f24cc0e41d0bf67c164485",
+  "vfx_slash.json": "312x35:5f289593362dadb4870e1f9476260274"
 }

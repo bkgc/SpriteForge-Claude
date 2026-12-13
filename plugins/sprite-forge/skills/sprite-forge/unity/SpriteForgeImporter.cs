@@ -19,6 +19,9 @@
 //        Tools > SpriteForge > UI > Setup Pixel-Perfect Canvas > 480x270 ... (Canvas Scaler + Pixel Perfect)
 //        Tools > SpriteForge > UI > Create Sprite Atlas From Selected Folder (Point, no compression)
 // UI specs (with a "ui" block) get AnimationClips that drive a UI Image instead of a SpriteRenderer.
+// VFX specs (with a "vfx" block) also get <name>_VFX.prefab: additive material for "blend": "additive",
+// sorting layer GroundFX/VFX for "layer": "back"/"front", and the SpriteForgeVFX player.
+//        Tools > SpriteForge > VFX > Create Sorting Layers / Create Pixel Spark Particles From Selected Sprite
 
 #if UNITY_EDITOR
 using System;
@@ -38,10 +41,11 @@ namespace SpriteForge.EditorTools
     [Serializable] internal class SFTag { public string name; public int from; public int to; public float fps; public bool loop; public int row; }
     [Serializable] internal class SFUnity { public float ppu; public float[] pivot; }
     [Serializable] internal class SFUi { public int[] reference_resolution; public int grid; }
+    [Serializable] internal class SFVfx { public string blend; public string layer; }
     [Serializable] internal class SFMeta
     {
         public string app; public string image; public SFSize size; public SFSize cell; public SFSize tile;
-        public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public SFUi ui;
+        public SFTag[] frameTags; public int[] unity_border_LBRT; public SFUnity unity; public SFUi ui; public SFVfx vfx;
         public string variant_of;
     }
     [Serializable] internal class SFTile { public int index, mask, x, y, w, h; }
@@ -303,14 +307,155 @@ namespace SpriteForge.EditorTools
                 }
                 if (sm.defaultState == null && sm.states.Length > 0) sm.defaultState = sm.states[0].state;
                 EditorUtility.SetDirty(ctrl);
+
+                SFVfx vfx = info.doc.meta.vfx; // JsonUtility leaves empty strings when the block is missing
+                if (vfx != null && (!string.IsNullOrEmpty(vfx.blend) || !string.IsNullOrEmpty(vfx.layer)))
+                    SpriteForgeVfxPrefab.Build(info, animDir, ctrl, clips[0], sprites);
             }
             AssetDatabase.SaveAssets();
             Debug.Log($"SpriteForge: imported {info.prefix} ({clips.Count} animation clips)");
         }
     }
 
+    // A ready-to-spawn prefab for each VFX spec: SpriteRenderer (+ additive material), Animator, sorting
+    // layer and the SpriteForgeVFX player (found by name so the importer also compiles without Runtime/).
+    internal static class SpriteForgeVfxPrefab
+    {
+        internal const string AdditiveMatPath = "Assets/SpriteForge/SpriteForge_Additive.mat";
+
+        internal static Material AdditiveMaterial()
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(AdditiveMatPath);
+            if (mat != null) return mat;
+            Shader sh = Shader.Find("SpriteForge/Additive");
+            if (sh == null)
+            {
+                Debug.LogWarning("SpriteForge: shader 'SpriteForge/Additive' not found; run install-unity again to copy Shaders/.");
+                return null;
+            }
+            if (!AssetDatabase.IsValidFolder("Assets/SpriteForge")) AssetDatabase.CreateFolder("Assets", "SpriteForge");
+            mat = new Material(sh) { name = "SpriteForge_Additive" };
+            AssetDatabase.CreateAsset(mat, AdditiveMatPath);
+            return mat;
+        }
+
+        internal static bool HasSortingLayer(string name) => SortingLayer.layers.Any(l => l.name == name);
+
+        internal static void Build(SFInfo info, string animDir, AnimatorController ctrl, AnimationClip firstClip,
+                                   Dictionary<string, Sprite> sprites)
+        {
+            SFVfx vfx = info.doc.meta.vfx;
+            bool additive = vfx.blend == "additive";
+            bool back = vfx.layer == "back";
+            SFTag tag = info.doc.frameTags.FirstOrDefault(t => $"{info.prefix}_{t.name}" == firstClip.name)
+                        ?? info.doc.frameTags[0];
+
+            var go = new GameObject(info.prefix + "_VFX");
+            try
+            {
+                var sr = go.AddComponent<SpriteRenderer>();
+                if (sprites.TryGetValue(info.doc.frames[tag.from].filename, out Sprite first)) sr.sprite = first;
+                if (additive)
+                {
+                    Material m = AdditiveMaterial();
+                    if (m != null) sr.sharedMaterial = m;
+                }
+                string layerName = back ? "GroundFX" : "VFX";
+                if (HasSortingLayer(layerName)) sr.sortingLayerName = layerName;
+                else sr.sortingOrder = back ? -10 : 10; // dust/shadows under characters, impacts over them
+
+                go.AddComponent<Animator>().runtimeAnimatorController = ctrl;
+
+                Type player = Type.GetType("SpriteForge.SpriteForgeVFX, Assembly-CSharp");
+                if (player != null)
+                {
+                    var comp = go.AddComponent(player);
+                    var so = new SerializedObject(comp);
+                    so.FindProperty("duration").floatValue = firstClip.length;
+                    so.FindProperty("onEnd").enumValueIndex = tag.loop ? 2 : 0; // Loop : Destroy
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+                string path = $"{animDir}/{info.prefix}_VFX.prefab";
+                PrefabUtility.SaveAsPrefabAsset(go, path);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+    }
+
     internal static class SpriteForgeMenu
     {
+        // ---------- VFX
+        [MenuItem("Tools/SpriteForge/VFX/Create Sorting Layers (GroundFX, Characters, VFX)")]
+        static void CreateSortingLayers()
+        {
+            var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            SerializedProperty layers = tagManager.FindProperty("m_SortingLayers");
+            int added = 0;
+            foreach (string name in new[] { "GroundFX", "Characters", "VFX" }) // back -> front
+            {
+                bool exists = false;
+                for (int i = 0; i < layers.arraySize; i++)
+                    if (layers.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue == name) exists = true;
+                if (exists) continue;
+                layers.InsertArrayElementAtIndex(layers.arraySize);
+                SerializedProperty e = layers.GetArrayElementAtIndex(layers.arraySize - 1);
+                e.FindPropertyRelative("name").stringValue = name;
+                e.FindPropertyRelative("uniqueID").intValue = (int)(UnityEngine.Random.value * int.MaxValue) + 1;
+                added++;
+            }
+            tagManager.ApplyModifiedProperties();
+            Debug.Log($"SpriteForge: added {added} sorting layer(s). Put characters on 'Characters'; footstep dust and " +
+                      "ground effects use 'GroundFX' (behind), impacts/slashes/explosions use 'VFX' (in front). " +
+                      "Reimport VFX to update their prefabs.");
+        }
+
+        [MenuItem("Tools/SpriteForge/VFX/Create Pixel Spark Particles From Selected Sprite")]
+        static void CreateSparks()
+        {
+            Sprite sprite = Selection.activeObject as Sprite;
+            if (sprite == null && Selection.activeObject != null)
+                sprite = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(Selection.activeObject))
+                                      .OfType<Sprite>().FirstOrDefault();
+            if (sprite == null)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "Select a small spark sprite (1x1 to 3x3 px, e.g. from vfx_particles) in the Project window.", "OK");
+                return;
+            }
+            var go = new GameObject("PixelSparks");
+            Undo.RegisterCreatedObjectUndo(go, "SpriteForge sparks");
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.duration = 0.3f;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.45f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 5f);
+            main.startSize = sprite.rect.width / sprite.pixelsPerUnit; // exactly the sprite's pixel size
+            main.gravityModifier = 1.2f;
+            main.maxParticles = 64;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 10, 16) });
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.05f;
+            var sheet = ps.textureSheetAnimation;
+            sheet.enabled = true;
+            sheet.mode = ParticleSystemAnimationMode.Sprites;
+            sheet.AddSprite(sprite);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            Material add = SpriteForgeVfxPrefab.AdditiveMaterial();
+            if (add != null) r.sharedMaterial = add;
+            if (SpriteForgeVfxPrefab.HasSortingLayer("VFX")) r.sortingLayerName = "VFX";
+            Selection.activeGameObject = go;
+            Debug.Log("SpriteForge: created PixelSparks (burst of 10-16 pixel sparks, additive, no size/colour fades). " +
+                      "Make it a child of a VFX prefab so SpriteForgeVFX plays it on spawn.");
+        }
+
         // ---------- Pixel-perfect UI canvas
         const string CanvasMenu = "Tools/SpriteForge/UI/Setup Pixel-Perfect Canvas/";
         [MenuItem(CanvasMenu + "320x180 (16:9)")] static void C320() => SetupCanvas(320, 180);

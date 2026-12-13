@@ -1,6 +1,6 @@
 ---
 name: sprite-forge
-description: Create pixel-art game sprites, game UI and autotile tilesets (sprites/tiles up to 256x256) and animate them, locally and for free. Covers characters with full rigs (idle, walk, run, attack, hurt, death), 4-direction top-down sprites, enemies with colour variants and hit-flash, items, props, effects, UI (buttons with states, 9-slice panels, icons, banners, pixel-font text with Spanish accents), 47-tile blob tilesets, and converting a reference image to palette pixel art. Exports spritesheets + JSON, per-state PNGs, GIFs, and auto-imports into Unity (slicing, 9-slice, AnimationClips, Animator). Use when the user asks to make, draw, design or animate any 2D game art.
+description: Create pixel-art game sprites, game UI, VFX (explosions, fire, magic, slashes, impacts, smoke, dust) and autotile tilesets (sprites/tiles up to 256x256) and animate them, locally and for free. Covers characters with full rigs (idle, walk, run, attack, hurt, death), 4-direction top-down sprites, enemies with colour variants and hit-flash, items, props, effects, UI (buttons with states, 9-slice panels, icons, banners, pixel-font text with Spanish accents), 47-tile blob tilesets, and converting a reference image to palette pixel art. Exports spritesheets + JSON, per-state PNGs, GIFs, and auto-imports into Unity (slicing, 9-slice, AnimationClips, Animator). Use when the user asks to make, draw, design or animate any 2D game art.
 ---
 
 # SpriteForge
@@ -27,6 +27,11 @@ Hard limit: final sprite size (`size` × `scale`) is at most **256×256** (for t
    - `tileset_grass.json`: 47-tile blob autotile from an RPG Maker A2-style source
    - `potion.json`: hue-shifted `$ramps`, `shade` rim lighting and `dither`
    - `imported_orb.json`: reference PNG converted to palette pixel art (`image`)
+   - `vfx_explosion.json`: white flash → cooling ramp → eroding violet smoke, shockwave ring, sparks
+   - `vfx_fire.json`: seamless additive fire loop (S-flow tongues, looping embers)
+   - `vfx_slash.json`, `vfx_hit.json`: additive impact effects (fast-in/slow-out, hollow ring, sparks)
+   - `vfx_dust.json`: footstep/landing dust for the back layer (normal blend, dithered fade)
+   - `vfx_particles.json`: 1–3 px spark sprites for Unity particle systems
 
    `python "<skill dir>/scripts/spriteforge.py" template <kind> sprites/<name>.json` copies any example as a starting point (`template --list`).
 3. **Render**:
@@ -122,6 +127,39 @@ Apply these to every UI element together with the static-art rules above. `lint`
 - **9-slice**: the importer writes the borders. Set the `Image` to *Sliced* (or *Tiled* for patterned centres) and use *Sprite Swap* transitions for button states.
 - **Sprite Atlas**: select the UI folder → *Tools → SpriteForge → UI → Create Sprite Atlas From Selected Folder* (Point, compression None, no rotation or tight packing, padding 2).
 - **Animations of UI specs** (sheen, cursor) are imported as clips that drive `Image.sprite`. Runtime helpers are installed with `install-unity`: `SpriteForgeBar`, `SpriteForgeUITransition`, `SpriteForgeBob`.
+
+## VFX rules (explosions, fire, magic, smoke, slashes, impacts, water, dust)
+
+Every effect spec gets a `"vfx"` block: `{"blend": "additive" | "normal", "layer": "front" | "back", "energy": true, "impact": true, "hollow": true}`. Lint then runs the VFX checks below. Render VFX at the game's pixel scale (usually `scale` 1), with the same `unity.ppu` as the sprites.
+
+### 1. Shape, silhouette and composition
+
+- **Organic, asymmetric shapes.** No perfect circles or straight edges for blasts, smoke and flames. Use `blob` shapes (broad `lobes` + `jitter` + sharp `spikes`, with directed spikes such as `[-90]` for flames rising), `polygon` and `smear`. Mix wide curves with sharp irregular points. Lint warns when an effect is built only from circles/ellipses.
+- **No dark outline on pure energy** (light, fire, lightning, magic, sparks): leave `outline` out so the bright colours melt into the scene. Dense smoke or cartoon liquids may keep one if the game's style has outlines. Lint warns on outlined energy effects.
+- **Clean clusters, not noise.** Group pixels into clear solid masses that describe the volume. A few loose pixels are fine only as deliberate sparks; lint counts loose pixels at the peak frame.
+- **Reading hierarchy.** An effect must never hide the character or enemy bullets: open the centre with rings, shockwaves and arcs (a `circle` with `stroke` that grows and dither-fades), or let `erode` hollow it out quickly. Lint warns when the centre stays solid. It skips fire, smoke, dust, projectiles and orbs, and `vfx.hollow: false` turns the check off.
+
+### 2. Colour and light
+
+- **White-hot core.** The hottest or most intense point is white or near-white (sweetie16 `c`), surrounded by saturated colours and darker edges. This is the one place where (near) white is correct; lint checks that energy effects have it.
+- **Extreme hue shifting with temperature/density**: white → bright yellow → strong orange → dark red → violet-grey smoke (sweetie16 `c 4 3 2 1 f`), or white → cyan → blue → navy for ice/magic (`c b a 9 8`). List the ramp on the part (`"ramp": ["c","4","3","2","1","f"]`) and animate a `cool` track from 0 to 1 so the colours slide down it over time.
+- **Transparency, used deliberately.** Prefer dithered transparency (`fade` track: ordered Bayer pixel removal) on edges and for fading smoke/rings. Whole-sprite `opacity` is acceptable for modern-looking smoke and auras. For light and fire, the additive blend in the engine provides the glow.
+
+### 3. Rhythm and animation
+
+- **Fast-in, slow-out.** Explosions, shots and slashes reach (nearly) full size in 1–2 frames, then spread slowly and dissipate. Use `durations` such as `[40, 40, 50, 60, 80, 90, 110, 130, 150]`. Lint checks that early frames are shorter than late ones and that impacts reach 75% of their size by frame 2.
+- **No anticipation on impacts**: the hit/explosion frame 0 is already a big flash, on the exact collision frame (lint warns when frame 0 is tiny). Spawn it the frame the collision happens (`SpriteForgeVFX.Spawn`).
+- **Erosion and dissipation**: `erode` (0..1) bites clustered holes from the inside out (`erode_grain` sets the chunk size, `erode_seed` the pattern), breaking the mass into wisps and sparks before it vanishes. The last frame should be almost empty; lint warns when more than 25% is left.
+- **Direction and flow**: fire, waterfalls and rising auras flow in continuous S-waves upward (flame `variants` with different seeds and spike angles, plus small rising `tongue` parts with `delay` offsets that cool and erode as they rise). **Seamless loops**: the last frame must lead into the first. Use looping keyframes, frame-cycled variants, and `"wrap": true` particles; lint compares the last→first change with the other frames.
+- **Secondary particles**: a part with `"particles": {...}` emits 1×1/2×2 sparks and debris that fly out in arcs and vanish. Settings: `count`, `origin`, `angle` range, `speed`, `drag`, `gravity`, `life`, `start`, `colors` (hot → cool by age), `size`, `floor` (die before the ground), `wrap` (for loops), `seed`. Add them to explosions, hits and slashes for scale and force.
+- Keep frame counts small: impacts 4–6 frames, explosions 7–10, slashes 4–6, loops 6–8 at 10–12 fps.
+
+### 4. Engine integration (Unity)
+
+- **Blend mode**: `"blend": "additive"` for light, fire, lightning, magic and sparks. The importer builds `<name>_VFX.prefab` with the `SpriteForge/Additive` material (unlit, Point-sampled, works in Built-in and URP). Use `"normal"` for smoke, dust and liquids.
+- **Sprites + engine particles**: draw the main shape frame by frame and leave random sparks, residual smoke and footstep dust to Unity's Particle System, using pixel sprites from `vfx_particles.json` (1×1, 2×2, 3×3). Then use *Tools → SpriteForge → VFX → Create Pixel Spark Particles From Selected Sprite* (additive, exact pixel size, no size/colour fades) and parent the result under the VFX prefab.
+- **Sorting**: *Tools → SpriteForge → VFX → Create Sorting Layers* adds GroundFX < Characters < VFX. `"layer": "back"` puts dust and ground effects under the characters and `"front"` puts impacts, slashes and explosions on top. Without those layers the prefab uses sortingOrder −10 / +10.
+- The prefab's `SpriteForgeVFX` plays on enable (randomly flipping X for variety), plays child particle systems, and destroys or disables itself when done (or loops for fire/auras).
 
 ## Tilesets (autotile)
 

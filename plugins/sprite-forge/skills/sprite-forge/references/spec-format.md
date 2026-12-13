@@ -10,6 +10,7 @@
   "margin": [8, 8, 8, 0],         // optional safety margin [left, top, right, bottom] (or one int) around the canvas
   "drop_shadow": {"color": "0", "offset": [0, 1]},     // optional solid shadow under the whole sprite (UI contrast)
   "ui": {"reference_resolution": [480, 270], "grid": 4, "role": "fill"},  // marks a UI spec (lint + Unity Image clips)
+  "vfx": {"blend": "additive", "layer": "front", "energy": true, "impact": true, "hollow": true},  // marks a VFX spec
   "nine_slice": [4, 4, 4, 5],     // optional 9-slice borders [left, top, right, bottom] in design px
   "rotation": "rotsprite",        // or "nearest"; how rotated parts are resampled
   "unity": {"ppu": 16, "pivot": [0.5, 0.06]},          // optional, used by the Unity importer (ppu in design px)
@@ -47,6 +48,9 @@ pico8: 0 black · 1 dark blue · 2 dark purple · 3 dark green · 4 brown · 5 d
   "shapes": [ ... ],             // vector shapes, rasterised without anti-aliasing
   "pixels": {"origin": [x, y], "rows": ["..00..", ".0660.", ...]},  // '.' or ' ' = transparent
   "image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2]},  // optional picture, see "Image import"
+  "particles": {"count": 12, "origin": [24, 26], "angle": [0, 360], "speed": [2, 3.5], "gravity": 0.3},  // VFX sparks
+  "ramp": ["c", "4", "3", "2", "1", "f"],  // VFX: hot -> cool colours used by the "cool" track
+  "erode_seed": 1, "erode_grain": 2,     // VFX: pattern and chunk size of the "erode" track
   "variants": [ {"shapes": [...]}, {"pixels": {...}} ]  // optional alternative drawings, picked by a "variant" track
 }
 ```
@@ -65,6 +69,7 @@ A part with an empty `shapes` list is a pure transform node (a "bone"), e.g. `hi
 | `line` | `points`, `width` |
 | `points` | `points` (single pixels) |
 | `arc` | `box`, `start`, `end` (degrees, 0 = right, clockwise), `width` |
+| `blob` | `center`, `r`, `lobes` (5), `jitter` (0.22), `squash` (y scale), `spikes` (count, or a list of directions in degrees, -90 = up), `spike_len`, `seed`: an organic, asymmetric shape for blasts, smoke, flames and splashes |
 | `smear` | `center`, `r` (outer radius), `inner` (inner radius), `start` (trailing end), `end` (leading end) in degrees, `taper` (default true: thin at `start`) — a crescent motion smear |
 | `bevel` | `box`, `fill`, `light`, `dark`, `size` (bevel px, default 1), `radius`, `inset` (true = pressed look), optional `stroke` |
 | `gradient` | `box`, either `colors: [c1, c2, ...]` (equal bands) or `from`, `to`, `steps`; `direction` `vertical`/`horizontal`; `radius`; `dither: true` (ordered dithering between bands) |
@@ -98,7 +103,7 @@ Built-in text font: 5 px wide, capitals 7 px tall, 1px spacing. Upper and lower 
 }
 ```
 
-Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped), and `delay` (frames: the whole part repeats its motion that many frames later, which gives follow-through and overlap).
+Track properties (per part): `x`, `y` (offset px), `rot` (degrees, clockwise on screen), `sx`, `sy` (scale), `opacity` (0–1), `visible` (0/1, stepped), `variant` (index into `variants`, stepped), `cool` (0–1: shifts colours down the part's `ramp`), `erode` (0–1: dissolves the part from the inside out in clustered chunks), `fade` (0–1: dithered transparency with Bayer-pattern pixel removal), and `delay` (frames: the whole part repeats its motion that many frames later, which gives follow-through and overlap).
 
 A property can also be `{"keys": [...], "ease": "...", "delay": 1}` or `{"values": [one per frame], "delay": 1}` to delay only that property.
 
@@ -135,6 +140,15 @@ Canvas = `[2*tile, 3*tile]`, RPG Maker A2 layout: `(0,0)` thumbnail, `(1,0)` inn
 ```
 
 `path` is relative to the spec file. The picture is cropped, resized (`box` for photos/AI images, `nearest` for pixel art), alpha-thresholded and snapped to the nearest palette colour (or only to `keys`; `quantize: false` keeps its colours). Shapes and pixels of the same part are drawn on top.
+
+## VFX
+
+`"vfx"` marks an effect: lint runs the VFX checks (blend and layer set, no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in/slow-out, no anticipation on impacts, dissipation, seamless loops, hollow centre), `meta.vfx` goes into the JSON, and the Unity importer builds `<name>_VFX.prefab` (additive material, GroundFX/VFX sorting layer, `SpriteForgeVFX` player).
+
+- `blend`: `additive` (light, fire, magic, sparks) or `normal` (smoke, dust, liquids). `layer`: `front` or `back`.
+- `energy` (default: true when additive): requires a white-hot core and no outline. `impact`: applies the fast-in / no-anticipation checks to an animation whatever its name (names like hit, explosion and slash get them anyway). `hollow` (default true): checks that the centre opens up.
+
+Particles (part field `particles`, drawn every frame in the cell, unaffected by the part's transform): `count`, `origin` [x, y], `spread` (random start offset), `angle` [min, max] degrees (0 = right, 90 = down, -90 = up), `speed` [min, max] px/frame, `drag` (0–1 slow-down per frame), `gravity` (px/frame², negative = rising embers), `life` [min, max] frames, `start` [min, max] spawn frame, `size` (list to pick from: 1, 2), `colors` (by age, hot → cool), `floor` (y where they die), `wrap` (cycle for looping animations), `seed`. A part may have `particles` plus shapes.
 
 ## UI block
 

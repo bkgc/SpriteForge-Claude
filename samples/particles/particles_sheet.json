@@ -1,0 +1,87 @@
+{
+  "frames": [
+    {
+      "filename": "particles_dot_0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 3
+      },
+      "duration": 125
+    },
+    {
+      "filename": "particles_square_0",
+      "frame": {
+        "x": 0,
+        "y": 3,
+        "w": 3,
+        "h": 3
+      },
+      "duration": 125
+    },
+    {
+      "filename": "particles_plus_0",
+      "frame": {
+        "x": 0,
+        "y": 6,
+        "w": 3,
+        "h": 3
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "app": "SpriteForge",
+    "version": "0.3.0",
+    "image": "particles_sheet.png",
+    "size": {
+      "w": 3,
+      "h": 9
+    },
+    "cell": {
+      "w": 3,
+      "h": 3
+    },
+    "frameTags": [
+      {
+        "name": "dot",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 0
+      },
+      {
+        "name": "square",
+        "from": 1,
+        "to": 1,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 1
+      },
+      {
+        "name": "plus",
+        "from": 2,
+        "to": 2,
+        "direction": "forward",
+        "fps": 8,
+        "loop": true,
+        "row": 2
+      }
+    ],
+    "vfx": {
+      "blend": "additive",
+      "layer": "front"
+    },
+    "unity": {
+      "ppu": 16,
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    }
+  }
+}

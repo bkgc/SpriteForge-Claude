@@ -29,6 +29,7 @@ import colorsys
 import json
 import math
 import os
+import random
 import shutil
 import sys
 
@@ -478,6 +479,8 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                 d.arc(s["box"], s.get("start", 0), s.get("end", 180), fill=stroke or fill, width=w)
             elif t == "smear":
                 d.polygon(smear_points(s), fill=fill or stroke)
+            elif t == "blob":
+                d.polygon(blob_points(s), fill=fill, outline=stroke)
             elif t == "bevel":
                 draw_bevel(d, s, pal)
             elif t == "gradient":
@@ -486,7 +489,7 @@ def draw_shapes(img: Image.Image, shapes, pal, where: str):
                 draw_text(img, s, pal, ctx)
             else:
                 raise SpecError(f"{ctx}: unknown shape type '{t}' (rect, roundrect, ellipse, circle, "
-                                "polygon, line, points, arc, smear, bevel, gradient, text)")
+                                "polygon, line, points, arc, smear, blob, bevel, gradient, text)")
         except KeyError as e:
             raise SpecError(f"{ctx}: missing field {e}")
         except (TypeError, ValueError) as e:
@@ -511,6 +514,156 @@ def smear_points(s: dict):
         outer_pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
         inner_pts.append((cx + ri * math.cos(a), cy + ri * math.sin(a)))
     return [(round(x), round(y)) for x, y in outer_pts + inner_pts[::-1]]
+
+
+def blob_points(s: dict):
+    """Organic, asymmetric shape for VFX (explosions, smoke, flames, splashes): a wobbly outline made
+    of broad lobes plus optional sharp spikes. Deterministic for a given `seed`."""
+    cx, cy = s["center"]
+    r = float(s["r"])
+    sy = float(s.get("squash", 1.0))
+    rng = random.Random(s.get("seed", 1))
+    lobes = int(s.get("lobes", 5))
+    jitter = float(s.get("jitter", 0.22))
+    p1, p2 = rng.uniform(0, 6.28), rng.uniform(0, 6.28)
+    spike_len = float(s.get("spike_len", r * 0.6))
+    sp_def = s.get("spikes", 0)
+    if isinstance(sp_def, list):  # explicit directions in degrees (0 = right, -90 = up)
+        spikes = [(math.radians(a_), spike_len * rng.uniform(0.75, 1.0)) for a_ in sp_def]
+    else:
+        spikes = [(rng.uniform(0, 2 * math.pi), spike_len * rng.uniform(0.6, 1.0)) for _ in range(int(sp_def))]
+    N = max(24, int(2 * math.pi * r * 1.5))
+    pts = []
+    for k in range(N):
+        th = 2 * math.pi * k / N
+        rr = r * (1 + jitter * (0.6 * math.sin(lobes * th + p1) + 0.4 * math.sin((lobes + 2) * th + p2)))
+        for sa, sl in spikes:
+            dth = abs((th - sa + math.pi) % (2 * math.pi) - math.pi)
+            w = 0.22
+            if dth < w:
+                rr += sl * (1 - dth / w) ** 2
+        pts.append((round(cx + rr * math.cos(th)), round(cy + rr * math.sin(th) * sy)))
+    return pts
+
+
+def draw_particles(size, ps: dict, pal, i: int, offset, where: str, n: int = 0) -> Image.Image:
+    """Secondary particles (sparks, debris, embers): ballistic 1x1/2x2 pixels flying out in arcs.
+    Deterministic (`seed`); each particle has a start frame, lifetime, speed and angle; colour follows
+    age through `colors` (hot -> cool); it dies at the end of its life or when it reaches `floor`."""
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    rng = random.Random(ps.get("seed", 1))
+    ox, oy = ps.get("origin", [size[0] / 2, size[1] / 2])
+    ox, oy = ox + offset[0], oy + offset[1]
+    a0, a1 = ps.get("angle", [0, 360])
+    s0, s1 = ps.get("speed", [1.0, 2.5])
+    l0, l1 = ps.get("life", [3, 6])
+    st0, st1 = ps.get("start", [0, 0])
+    g = float(ps.get("gravity", 0.25))
+    drag = float(ps.get("drag", 0.0))
+    sizes = ps.get("size", [1, 1, 2])
+    cols = [color(pal, c) for c in ps.get("colors", ["c", "4", "3"])]
+    floor = ps.get("floor")
+    spread = float(ps.get("spread", 0))
+    for _ in range(int(ps.get("count", 8))):
+        ang = math.radians(rng.uniform(a0, a1))
+        sp = rng.uniform(s0, s1)
+        life = rng.randint(int(l0), int(l1))
+        start = rng.randint(int(st0), int(st1))
+        sz = int(rng.choice(sizes))
+        jx, jy = rng.uniform(-spread, spread), rng.uniform(-spread, spread)
+        t = i - start
+        if ps.get("wrap") and n:  # looping effects: particles keep cycling across the loop seam
+            t %= n
+        if t < 0 or t >= life:
+            continue
+        dist = sp * (t if drag <= 0 else (1 - (1 - drag) ** t) / drag)
+        x = ox + jx + math.cos(ang) * dist
+        y = oy + jy + math.sin(ang) * dist + 0.5 * g * t * t
+        if floor is not None and y >= floor + offset[1]:
+            continue
+        age = t / max(1, life - 1)
+        c = cols[min(len(cols) - 1, int(age * len(cols)))]
+        if age > 0.66 and sz > 1:
+            sz -= 1  # shrink before vanishing
+        X, Y = int(round(x - sz / 2 + 0.01)), int(round(y - sz / 2 + 0.01))
+        d.rectangle([X, Y, X + sz - 1, Y + sz - 1], fill=c)
+    return img
+
+
+def cool_layer(layer: Image.Image, ramp, amount: float) -> Image.Image:
+    """Temperature shift for fire/explosions: move every colour of `ramp` (hot -> cool) down the ramp by
+    `amount` (0..1 of its length): white core -> yellow -> orange -> red -> smoke."""
+    if amount <= 0 or not ramp:
+        return layer
+    idx = {c: k for k, c in enumerate(ramp)}
+    steps = amount * (len(ramp) - 1)
+    out = layer.copy()
+    px = out.load()
+    W, H = out.size
+    for y in range(H):
+        for x in range(W):
+            c = px[x, y]
+            if c[3] == 0:
+                continue
+            k = idx.get(c[:3] + (255,))
+            if k is None:
+                continue
+            nk = min(len(ramp) - 1, int(round(k + steps)))
+            px[x, y] = ramp[nk][:3] + (c[3],)
+    return out
+
+
+def erode_layer(layer: Image.Image, amount: float, seed=1, grain=2) -> Image.Image:
+    """Dissipation: bite holes from the inside out in clustered chunks (not single-pixel noise), so a
+    solid blob breaks into wisps and sparks before vanishing. amount 0 = intact, 1 = gone."""
+    if amount <= 0:
+        return layer
+    W, H = layer.size
+    a = layer.getchannel("A").load()
+    INF = 10 ** 6
+    dist = [[INF] * W for _ in range(H)]
+    queue = []
+    for y in range(H):
+        for x in range(W):
+            if a[x, y] == 0:
+                continue
+            if x in (0, W - 1) or y in (0, H - 1) or any(a[x + dx, y + dy] == 0 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                dist[y][x] = 1
+                queue.append((x, y))
+    qi = 0
+    while qi < len(queue):
+        x, y = queue[qi]
+        qi += 1
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            X, Y = x + dx, y + dy
+            if 0 <= X < W and 0 <= Y < H and a[X, Y] and dist[Y][X] > dist[y][x] + 1:
+                dist[Y][X] = dist[y][x] + 1
+                queue.append((X, Y))
+    maxd = max([dist[y][x] for x, y in queue] or [1])
+    out = layer.copy()
+    px = out.load()
+    g = max(1, int(grain))
+    for x, y in queue:
+        h = random.Random((int(seed) * 73856093) ^ ((x // g) * 19349663) ^ ((y // g) * 83492791)).random()
+        score = 0.55 * (dist[y][x] / maxd) + 0.45 * h  # interior + clustered noise go first
+        if score > 1 - amount:
+            px[x, y] = (0, 0, 0, 0)
+    return out
+
+
+def dither_fade(layer: Image.Image, amount: float) -> Image.Image:
+    """Transparency without semi-transparent pixels: remove pixels in an ordered (Bayer) pattern."""
+    if amount <= 0:
+        return layer
+    out = layer.copy()
+    px = out.load()
+    W, H = out.size
+    for y in range(H):
+        for x in range(W):
+            if px[x, y][3] and (BAYER4[y % 4][x % 4] + 0.5) / 16 < amount:
+                px[x, y] = (0, 0, 0, 0)
+    return out
 
 
 def draw_pixels(img: Image.Image, px, pal, where: str):
@@ -943,6 +1096,23 @@ def validate(spec):
         if not isinstance(ds, dict) or not (isinstance(ds.get("offset", [0, 1]), list) and len(ds.get("offset", [0, 1])) == 2):
             raise SpecError("'drop_shadow' must be {\"color\": c, \"offset\": [dx, dy]}")
         color(pal, ds.get("color", "0"))
+    vfx = spec.get("vfx")
+    if vfx is not None:
+        if not isinstance(vfx, dict):
+            raise SpecError("'vfx' must be an object, e.g. {\"blend\": \"additive\", \"layer\": \"front\"}")
+        if vfx.get("blend", "normal") not in ("normal", "additive"):
+            raise SpecError("'vfx.blend' must be 'normal' or 'additive'")
+        if vfx.get("layer", "front") not in ("front", "back"):
+            raise SpecError("'vfx.layer' must be 'front' (impacts, slashes, explosions) or 'back' (dust, ground FX)")
+    for pp in parts:
+        ps = pp.get("particles")
+        if ps is not None:
+            if not isinstance(ps, dict):
+                raise SpecError(f"part '{pp['id']}': 'particles' must be an object")
+            for c in ps.get("colors", []):
+                color(pal, c)
+        for c in pp.get("ramp", []) or []:
+            color(pal, c)
     ui = spec.get("ui")
     if ui is not None:
         rr = ui.get("reference_resolution") if isinstance(ui, dict) else None
@@ -1064,6 +1234,17 @@ def render_frame(spec, pal, anim, i, cache):
         resolve(pid)
         if not vis[pid] or alpha[pid] <= 0:
             continue
+        ptr_fx = tracks.get(pid, {})
+        fx_i = shift_frame(i, n, ptr_fx.get("delay"), loop)
+        fxv = lambda k: float(track_value(ptr_fx.get(k), fx_i, n, 0, loop))
+        if p.get("particles"):
+            layer = draw_particles((CW, CH), p["particles"], pal, i, (ml, mt), f"part '{pid}'.particles", n)
+            layer = dither_fade(layer, fxv("fade"))
+            frame.alpha_composite(layer)
+            if p.get("outline", True):
+                outlined.alpha_composite(layer)
+            if not (p.get("shapes") or p.get("pixels") or p.get("variants") or p.get("image")):
+                continue
         variants = p.get("variants")
         if variants:
             ptr = tracks.get(pid, {})
@@ -1094,6 +1275,12 @@ def render_frame(spec, pal, anim, i, cache):
             if rot_src is None:
                 continue
         layer = apply_matrix(cache[key], m, rot_src)
+        if p.get("ramp"):
+            layer = cool_layer(layer, [color(pal, c) for c in p["ramp"]], fxv("cool"))
+        if fxv("erode") > 0:
+            layer = erode_layer(layer, fxv("erode"), p.get("erode_seed", 1), p.get("erode_grain", 2))
+        if fxv("fade") > 0:
+            layer = dither_fade(layer, fxv("fade"))
         if alpha[pid] < 1:
             a = layer.getchannel("A").point(lambda x: int(x * alpha[pid]))
             layer = layer.copy()
@@ -1406,8 +1593,10 @@ def lint(spec, pal, anims, rendered):
         warns.append("palette: pure white #ffffff used; prefer a cream/off-white (sweetie16 'c' = #f4f4f4)")
 
     is_ui = bool(spec.get("nine_slice")) or all(a["frames"] == 1 for a in anims.values())
+    is_vfx = bool(spec.get("vfx"))
     spec_txt = json.dumps({k: v for k, v in spec.items() if k != "_dir"})
-    ui_like = is_ui or bool(spec.get("ui")) or any(f'"type": "{t}"' in spec_txt for t in ("text", "bevel", "gradient"))
+    ui_like = bool(spec.get("ui")) or (not is_vfx and (is_ui or any(f'"type": "{t}"' in spec_txt
+                                                              for t in ("text", "bevel", "gradient"))))
     pivot = (spec.get("unity") or {}).get("pivot")
     for an, frs in frames_by_anim.items():
         counts, bottoms, edge = [], [], False
@@ -1420,10 +1609,10 @@ def lint(spec, pal, anims, rendered):
             bottoms.append(bb[3] - 1)
             if not ui_like and (bb[0] == 0 or bb[1] == 0 or bb[2] == W):
                 edge = True
-        if edge:
+        if edge and len(frs) > 1:
             warns.append(f"{an}: art touches the left/right/top edge of the cell and may be cut off; add a "
                          "'margin' (e.g. [8, 8, 8, 0]) so swings, jumps and falls fit")
-        if not ui_like and len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
+        if not ui_like and not is_vfx and len(counts) > 1 and min(counts) > 0 and max(counts) / min(counts) > 1.3 \
                 and not any(k in an for k in ("death", "die", "spawn", "appear", "vanish", "fade", "pickup", "spin",
                                              "turn", "flip", "coin")):
             warns.append(f"{an}: pixel mass varies {min(counts)}..{max(counts)} between frames; keep volume "
@@ -1471,18 +1660,113 @@ def lint(spec, pal, anims, rendered):
                             and not (same(x + 2 * hx, y) and same(x, y + 2 * vy)):
                         doubles += 1
                         break
-    if stray:
+    if stray and not is_vfx:
         warns.append(f"{stray} isolated single pixel(s) (noise); remove them unless they are sparkles/particles")
     if doubles:
         warns.append(f"{doubles} possible 'double' corner pixel(s) on 1px lines/edges; thin L-corners to clean diagonals")
     if spec["size"][0] <= 32 and spec["size"][1] <= 32 and not spec.get("tileset"):
         if '"dither"' in json.dumps({k: v for k, v in spec.items() if k != "_dir"}):
             warns.append("dithering on a <=32px sprite often reads as noise; keep it for large surfaces/textures")
-    if not spec.get("unity") and not ui_like and not spec.get("tileset"):
+    if not spec.get("unity") and not ui_like and not is_vfx and not spec.get("tileset"):
         warns.append("no 'unity' block: set {\"ppu\": <game PPU, e.g. tile size>, \"pivot\": [0.5, feet]} "
                      "so every sprite shares one PPU and stands on its pivot")
     if ui_like and not spec.get("tileset"):
         warns += lint_ui(spec, pal, anims, frames_by_anim, spec_txt)
+    if is_vfx:
+        warns += lint_vfx(spec, pal, anims, frames_by_anim, spec_txt)
+    return warns
+
+
+IMPACT_WORDS = ("hit", "impact", "explosion", "explode", "burst", "slash", "cut", "shot", "blast", "pop")
+NO_HOLLOW_WORDS = ("fire", "flame", "smoke", "dust", "projectile", "bolt", "orb", "ball", "puff", "torch", "water")
+
+
+def _opaque(img):
+    return sum(1 for v in img.getchannel("A").getdata() if v >= 128)
+
+
+def lint_vfx(spec, pal, anims, frames, spec_txt):
+    """VFX checks: no outline on energy, white-hot core, clusters not noise, organic shapes, fast-in /
+    slow-out timing, no anticipation on impacts, dissipation, seamless loops, hollow centre, blend/layer."""
+    warns = []
+    vfx = spec["vfx"]
+    energy = vfx.get("energy", vfx.get("blend") == "additive")
+    if "blend" not in vfx:
+        warns.append("vfx: set 'blend' ('additive' for light, fire, magic and sparks; 'normal' for smoke, dust, "
+                     "liquids) so the engine material matches")
+    if "layer" not in vfx:
+        warns.append("vfx: set 'layer' ('back' for footstep dust and ground effects under characters, 'front' for "
+                     "impacts, slashes and explosions)")
+    if energy and spec.get("outline"):
+        warns.append("vfx: energy effects (light, fire, lightning, magic) read better without a dark outline; drop "
+                     "'outline' (keep it only for dense smoke or cartoon liquids)")
+    allpx = [f for fr in frames.values() for f in fr]
+    if energy:
+        top = max((0.299 * r + 0.587 * g + 0.114 * b) for f in allpx for (r, g, b, a) in f.getdata() if a >= 128)             if any(_opaque(f) for f in allpx) else 0
+        if top < 225:
+            warns.append("vfx: no white-hot core; give the most intense point a white or near-white colour, then "
+                         "saturated colours and darker edges")
+    filled = [t for t in ("circle", "ellipse") if f'"type": "{t}"' in spec_txt]
+    organic = any(f'"type": "{t}"' in spec_txt for t in ("blob", "polygon", "smear")) or '"pixels"' in spec_txt
+    if filled and not organic:
+        warns.append("vfx: built only from circles/ellipses; use 'blob' (lobes + spikes), polygons or smears so "
+                     "flames, smoke and blasts look organic and asymmetric")
+    for an, fr in frames.items():
+        a = anims[an]
+        n = len(fr)
+        if n < 3:
+            continue
+        cnt = [_opaque(f) for f in fr]
+        peak = max(cnt)
+        if peak == 0:
+            continue
+        noise = 0
+        f = fr[cnt.index(peak)]
+        W, H = f.size
+        al = f.getchannel("A").load()
+        for y in range(H):
+            for x in range(W):
+                if al[x, y] >= 128 and not any(0 <= x + dx < W and 0 <= y + dy < H and al[x + dx, y + dy] >= 128
+                                               for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy):
+                    noise += 1
+        if noise > max(12, peak * 0.08):
+            warns.append(f"{an}: {noise} loose single pixels at the peak frame read as noise; group pixels into "
+                         "clean clusters (keep loose pixels for a few deliberate sparks)")
+        durs = anim_durations(a)
+        if not a.get("loop", True):
+            if any(w in an for w in IMPACT_WORDS) or vfx.get("impact"):
+                near = next(k for k, c in enumerate(cnt) if c >= 0.75 * peak)
+                if near > 2:
+                    warns.append(f"{an}: only reaches its size on frame {near}; impacts should hit (nearly) full size in "
+                                 "1-2 frames (fast-in) and then spread and fade slowly")
+                if cnt[0] < 0.25 * peak:
+                    warns.append(f"{an}: the first frame is tiny; impacts need no anticipation, so show a big flash on "
+                                 "the exact collision frame")
+            third = max(1, n // 3)
+            if sum(durs[:third]) / third >= sum(durs[-third:]) / third:
+                warns.append(f"{an}: early frames last as long as late ones; use fast-in/slow-out 'durations' "
+                             "(e.g. 40-60 ms for the first frames, 90-150 ms while it dissipates)")
+            if cnt[-1] > 0.25 * peak:
+                warns.append(f"{an}: the last frame still has {cnt[-1]} of {peak} pixels; erode it into wisps/sparks "
+                             "('erode', 'fade', 'cool' tracks) until it is almost gone")
+        else:
+            diffs = [sum(1 for p, q in zip(fr[k].getdata(), fr[(k + 1) % n].getdata()) if p != q) for k in range(n)]
+            inner = sorted(diffs[:-1])
+            med = inner[len(inner) // 2] if inner else 0
+            if med and diffs[-1] > 2.0 * med:
+                warns.append(f"{an}: the jump from the last frame back to the first is {diffs[-1]} px vs ~{med} "
+                             "between other frames; match the last frame's shapes to the first so the loop has no seam")
+        if vfx.get("hollow", True) and not any(w in an or w in spec["name"] for w in NO_HOLLOW_WORDS) and n >= 3:
+            covered = 0
+            for f in fr[1:]:
+                W, H = f.size
+                box = f.crop((int(W * 0.38), int(H * 0.38), int(W * 0.62), int(H * 0.62)))
+                tot = box.width * box.height
+                if tot and _opaque(box) / tot > 0.9:
+                    covered += 1
+            if covered > (n - 1) / 2:
+                warns.append(f"{an}: the centre stays solid; open it up (rings, shockwaves, arcs) so the player can "
+                             "still see the character and bullets underneath, or set vfx.hollow false")
     return warns
 
 
@@ -1600,6 +1884,8 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
         meta_extra["godot_patch_margins"] = dict(meta_extra["nine_slice"])
     if spec.get("ui"):
         meta_extra["ui"] = spec["ui"]
+    if spec.get("vfx"):
+        meta_extra["vfx"] = spec["vfx"]
     if spec.get("unity"):
         u = dict(spec["unity"])
         if "ppu" in u:  # spec PPU is in design pixels; the texture is `scale` times larger
@@ -1735,11 +2021,11 @@ def install_unity(project):
     if not os.path.isdir(assets):
         raise SpecError(f"'{project}' is not a Unity project (no Assets folder)")
     copied = []
-    for sub_src, sub_dst in (("", "Editor"), ("Runtime", "Runtime")):
+    for sub_src, sub_dst in (("", "Editor"), ("Runtime", "Runtime"), ("Shaders", "Shaders")):
         src_dir = os.path.join(SKILL_DIR, "unity", sub_src)
         dst_dir = os.path.join(assets, "SpriteForge", sub_dst)
         for fn in sorted(os.listdir(src_dir)):
-            if fn.endswith(".cs"):
+            if fn.endswith((".cs", ".shader")):
                 os.makedirs(dst_dir, exist_ok=True)
                 shutil.copyfile(os.path.join(src_dir, fn), os.path.join(dst_dir, fn))
                 copied.append(os.path.join(dst_dir, fn))

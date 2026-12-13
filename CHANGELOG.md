@@ -21,6 +21,10 @@
 - `drop_shadow`, `sheen` animations, `ui` block (`reference_resolution`, `grid`, `role`); clips of UI specs drive `UnityEngine.UI.Image`.
 - Unity: *Setup Pixel-Perfect Canvas* presets, *Create Sprite Atlas From Selected Folder*, and runtime components `SpriteForgeBar` (damage trail), `SpriteForgeUITransition` (pixel-stepped open/close) and `SpriteForgeBob` (1px bob/blink), installed by `install-unity`.
 - UI examples now render at scale 1; new `ui_bar`, `ui_bar_fill` and `ui_cursor` examples, a button sheen and a panel drop shadow.
+- **VFX rules** built into the skill: organic shapes, no outline on energy, clusters not noise, hollow centres, white-hot cores, extreme hue shifting, dithered transparency, fast-in/slow-out, no anticipation on impacts, erosion, S-flow seamless loops, secondary particles, additive blending, sprite + engine particles, sorting layers.
+- VFX tools: `blob` shape, `particles` (ballistic sparks/debris/embers, looping with `wrap`), `cool` track with per-part `ramp`, `erode` (inside-out clustered dissolve), `fade` (dithered transparency), `vfx` block and VFX lint checks.
+- Unity: `SpriteForge/Additive` shader, an automatic `<name>_VFX.prefab` per VFX spec (material, sorting layer, `SpriteForgeVFX` player), *Create Sorting Layers* and *Create Pixel Spark Particles* menus.
+- New examples: explosion, fire loop, slash, hit spark, dust puff and spark sprites.
 
 ## 0.2.0
 - Game UI: `bevel`, `gradient` and `text` (built-in 5x7 pixel font or a .ttf pixel font) shapes.
