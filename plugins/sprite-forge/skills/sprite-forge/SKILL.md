@@ -247,6 +247,19 @@ Golden rule: **the background has less contrast and less saturation than the cha
 - Spec with `"tileset": {"tile": 16}` and a canvas of `[2*tile, 3*tile]` in the RPG Maker A2 layout: top-left tile = thumbnail (unused), top-right tile = **inner corners** (each quadrant is the concave corner for that quadrant), bottom 2×2 tiles = an **island** (its corners, edges and centre quadrants are reused).
 - Output: `<name>_tileset.png` with the **47 blob tiles**, `<name>_tileset.json` (bitmask per tile + a 256-entry `lookup` from neighbour mask to tile index) and a preview with an autotiled demo map — check it for seams.
 - Keep the island centre texture even and small so the repeated quadrants don't show a grid; no `outline` on tilesets; `preview_background` sets the demo map's ground colour.
+- The JSON also carries a Unity **Rule Tile** definition (`meta.rule_tiles`); the importer turns it into a Rule Tile asset when *2D Tilemap Extras* is installed.
+
+## Interiors (room builder + furniture)
+
+For top-down / 3/4-view rooms (houses, shops, dungeons with furniture), write a spec with an `"interior"` block instead of `parts`; see `examples/interior_home.json` and the *Interior block* in `references/spec-format.md`.
+
+- Everything is designed on a **16 px tile** and exported at every size in `export_scales` (`[1, 2, 3]` = 16, 32 and 48 px) by nearest-neighbour upscaling, so the three packs match pixel for pixel. Pick the size the game uses; don't mix sizes in one scene.
+- One **outline colour** (default `m0`, a dark navy, never pure black) and **ramps dark → light** for every material: walls, floors, wood, cloth, metal. Light comes from the top-left. Reuse the same wood ramp across furniture so a room reads as one set.
+- **Walls**: `pattern` (plain, stripes, vstripes, dots, wood, panel, bricks, tiles), `rows` tiles tall (2 is the usual 3/4 view), an outlined top trim and a baseboard. `variants` adds alternates with small details. **Floors**: planks, herringbone, parquet, checker, tiles, bricks, stone, carpet, mosaic; each tile is seamless. Keep floors calm (2-3 values) so furniture stands out.
+- **Room border / ceiling**: `border` (`fill`, `line`, `shade`, `inset` for a double line) becomes a 47-tile blob autotile, so any room shape gets correct corners.
+- **Props**: give each an id and a `kind` (bed, double_bed, sofa, armchair, chair, table, nightstand, desk, bookshelf, wardrobe, dresser, rug, plant, floor_lamp, table_lamp, tv, fridge, stove, counter, sink, bathtub, toilet, crate, window, door, painting, clock, shelf) plus colour ramps (`color`, `wood`, `metal`, `linen`, `glass`, `leaf`, `pot`, `books`, `accent`, `frame`). Props are whole tiles, outlined, with a bottom pivot so they sort by their feet.
+- **Check the demo room** in the preview (an autotiled two-room layout with your props) before handing the pack over: floors must not show a grid, walls must line up, props must sit on the floor.
+- **Unity**: copy the output folder into `Assets/`. The atlas is sliced into named sprites, PPU = tile size (one tile = one unit), and with *2D Tilemap Extras* installed every floor, wall and the border get a **Rule Tile** in `<name>_<size>_RuleTiles/`, ready for the Tile Palette.
 
 ## Image import
 
