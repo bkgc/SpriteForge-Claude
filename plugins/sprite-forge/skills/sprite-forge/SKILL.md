@@ -261,6 +261,22 @@ For top-down / 3/4-view rooms (houses, shops, dungeons with furniture), write a 
 - **Check the demo room** in the preview (an autotiled two-room layout with your props) before handing the pack over: floors must not show a grid, walls must line up, props must sit on the floor.
 - **Unity**: copy the output folder into `Assets/`. The atlas is sliced into named sprites, PPU = tile size (one tile = one unit), and with *2D Tilemap Extras* installed every floor, wall and the border get a **Rule Tile** in `<name>_<size>_RuleTiles/`, ready for the Tile Palette.
 
+## Scenery (level kits: terrain, backgrounds, city, props, items, day / night)
+
+For platformer and overworld kits write a spec with a `"scenery"` block; see `examples/scenery_platformer.json`, `examples/scenery_city.json` and the *Scenery block* in `references/spec-format.md`. Same 16 px design grid and `export_scales` as interiors.
+
+- **One layout, many themes**: `side.themes` lists terrain themes (spring, summer, autumn, winter, lava, ice, desert, dungeon, industrial) or new ones as `{"rust": {"base": "industrial", "cap": [...], "body": [...]}}`. Every theme is drawn from the same mask, so all sets share their shape and only the materials change. `curves: true` adds a rounded-corner version of each set. Each set is a 47-tile autotile with a Rule Tile.
+- **Background layers**: `side.background` makes darker, desaturated copies of every set for a layer behind the gameplay (`darken`, optional `tint` and `amount`, several versions allowed, e.g. a violet one). `far: true` adds a seamless far-background tile per theme. Keep background layers lower in contrast than the gameplay layer.
+- **Platforms**: one-way platforms (left / mid / right / single), pillars (top / mid / bottom) and a rope bridge per side theme.
+- **Top-down terrain**: `topdown.themes` (dirt, sand, water, plateau, stone) are patches over a grass ground tile, with `curves` for rounded corners; the plateau gets a cliff face on its south side.
+- **Sky and city**: `sky` is a dithered gradient strip; `skyline` makes 1-5 seamless silhouette layers that fade toward a tint with distance, plus a composite; `foreground` is a dark silhouette strip in front. `facades` (brick, wood, glass, panel, stone, stucco) give modular building-front tiles: wall, window, lit window, door, shop window, awning, cornice and base.
+- **Props**: trees (pine, round, palm), bushes, rocks, mushrooms, flowers, grass, beehive, hanging vine and chain, barrel, crate, sign, fence, torch, spikes, chest, and street props (lamp, traffic light, pole, street sign, bin, trash bag, hydrant, bench, cone). Pivots at the feet; hanging props pivot at the top.
+- **Items**: `items` maps a base shape (sword, axe, pickaxe, shield, helmet, armor, ring, potion, book, chest, gem, key, bow, staff, scroll, apple, bread, meat) to material tiers (wood, leather, bronze, iron, steel, gold, crystal, obsidian, and colours red, crimson, blue, cyan, green, purple, yellow, white, dark). Tiers share the exact silhouette; the atlas has one row per shape and names like `<name>_<S>_item_sword_gold`.
+- **Pickups**: `pickups: ["coin", "gem"]` are 8-frame loops (coin spin, gem glint).
+- **Day and night**: `night: true` (or `{"darken", "tint", "amount"}`) writes every output again as `<name>_<S>_night_...`: darker and cooler, with lamps, torches, lit windows and lava glow kept bright. `sky.night_ramp` gives the night sky its own colours.
+- **Check the demos**: a side-view scene (sky, skyline, background hill, blocks, platform, bridge, props) and a top-down scene, by day and by night, before handing the kit over. Look for seams, mismatched corners and props floating above the ground.
+- **Unity**: tilesets get Rule Tiles, atlases are sliced with their pivots, and sky, skyline, far and foreground sheets carry `meta.background`, so the importer builds a parallax prefab for each.
+
 ## Image import
 
 A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24], "origin": [4, 2], "resample": "box", "quantize": true, "keys": ["0", "7", "6", "5", "c"]}`. It is resized, snapped to the palette (or to `keys`) and alpha-thresholded, then animated like any other part. Use it to turn the user's art or an AI-generated picture into consistent palette pixel art; clean up afterwards with shapes/pixels.
