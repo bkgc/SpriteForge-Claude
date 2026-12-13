@@ -470,40 +470,102 @@ def sky_strip(ramp, height, width=16):
     return img
 
 
-def skyline_layer(width, height, depth, seed, body, windows=None, lit=None):
-    """One horizontally seamless layer of city silhouettes. depth 0 = far (low, flat), 1 = near (tall,
-    windows). Buildings never cross the wrap point, so the layer tiles."""
-    rnd = random.Random(seed)
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+def skyline_building(rnd, height, depth, body):
+    """One city silhouette piece, drawn on its own with full detail: lit edge, shaded side, cornice, roof
+    kit (antenna, stepped top, water tank, spire) and a darker street band. Returns (image, window slots,
+    antenna tip or None). Windows are placed later so each frame of a layer can switch some on or off."""
+    bw = rnd.randint(8, 14) + int(10 * depth)
+    minh, maxh = int(height * (0.25 + 0.2 * depth)), int(height * (0.5 + 0.4 * depth))
+    bh = rnd.randint(minh, maxh)
+    roof_h = 10
+    img = Image.new("RGBA", (bw, bh + roof_h), (0, 0, 0, 0))
     P = si.Pen(img)
-    x = 0
-    minh = int(height * (0.25 + 0.2 * depth))
-    maxh = int(height * (0.5 + 0.4 * depth))
-    while x < width:
-        bw = rnd.randint(8, 14) + int(10 * depth)
-        bw = min(bw, width - x)
-        if width - x - bw < 6:
-            bw = width - x
-        bh = rnd.randint(minh, maxh)
-        top = height - bh
-        P.rect(x, top, x + bw - 1, height - 1, body[1])
-        P.v(x, top, height - 1, body[2])                                 # lit edge
-        roof = rnd.random()
-        if roof < 0.25 and bw > 6:                                       # antenna
-            ax = x + bw // 2
-            P.v(ax, top - rnd.randint(4, 9), top - 1, body[1])
-        elif roof < 0.45 and bw > 8:                                     # stepped top
-            P.rect(x + 2, top - 3, x + bw - 3, top - 1, body[1])
-        elif roof < 0.6 and bw > 8:                                      # water tank
-            P.rect(x + 2, top - 4, x + 5, top - 1, body[0])
-        if windows and depth > 0.3:
-            for wy in range(top + 3, height - 2, 4):
-                for wx in range(x + 2, x + bw - 2, 3):
-                    h = _hash(seed, wx, wy) % 10
-                    if h < 3:
-                        P.rect(wx, wy, wx, wy + 1, lit if lit and h == 0 else windows)
-        x += bw + (rnd.randint(0, 3) if depth < 0.5 else rnd.randint(1, 4))
-    return img
+    top = roof_h
+    H = bh + roof_h
+    P.rect(0, top, bw - 1, H - 1, body[1])
+    P.v(0, top, H - 1, body[2])                                          # lit edge
+    if bw > 6:
+        P.v(bw - 1, top + 1, H - 1, body[0])                             # shaded side
+        P.h(0, bw - 1, top, body[2])                                     # cornice
+    if depth > 0.5 and bh > 12:
+        P.rect(1, H - 3, bw - 2, H - 1, body[0])                         # street-level band
+    if depth > 0.3 and bh > 20:                                          # floor ledges every few storeys
+        for y in range(top + 9, H - 4, 9):
+            P.h(1, bw - 2, y, body[0])
+    tip = None
+    roof = rnd.random()
+    if roof < 0.22 and bw > 6:                                           # antenna (blinks at night)
+        ax = bw // 2
+        ah = rnd.randint(4, 9)
+        P.v(ax, top - ah, top - 1, body[1])
+        tip = (ax, top - ah)
+    elif roof < 0.42 and bw > 8:                                         # stepped top
+        P.rect(2, top - 3, bw - 3, top - 1, body[1])
+        P.h(2, bw - 3, top - 3, body[2])
+    elif roof < 0.58 and bw > 8:                                         # water tank on legs
+        P.rect(2, top - 5, 5, top - 3, body[0])
+        P.p(2, top - 2, body[0])
+        P.p(5, top - 2, body[0])
+    elif roof < 0.68 and bw > 10:                                        # spire
+        for i in range(4):
+            P.h(bw // 2 - 3 + i, bw // 2 + 2 - i, top - 1 - i, body[1])
+        P.v(bw // 2, top - 8, top - 5, body[1])
+    slots = []
+    if depth > 0.3:
+        for wy in range(top + 3, H - (4 if depth > 0.5 else 2), 4):
+            for wx in range(2, bw - 2, 3):
+                slots.append((wx, wy))
+    return img, slots, tip
+
+
+def skyline_pieces(count, height, depth, seed, body):
+    rnd = random.Random(seed)
+    return [skyline_building(rnd, height, depth, body) for _ in range(count)]
+
+
+def skyline_layer(width, height, depth, seed, body, windows=None, lit=None, pieces=None, frames=1):
+    """One horizontally seamless layer assembled from building pieces (skyline_pieces). Buildings never
+    cross the wrap point; leftover width goes into the gaps, so the layer tiles. With `frames` > 1 the
+    layer becomes a slow loop: a few windows switch on and off and antenna lights blink."""
+    rnd = random.Random(seed * 7 + 1)
+    pieces = pieces or skyline_pieces(6, height, depth, seed, body)
+    order, used = [], 0
+    while True:
+        pi = rnd.randrange(len(pieces))
+        gap = rnd.randint(0, 3) if depth < 0.5 else rnd.randint(1, 4)
+        w = pieces[pi][0].width
+        if used + w > width:
+            break
+        order.append([pi, gap])
+        used += w + gap
+    if not order:
+        order = [[0, 0]]
+    over = used - width                     # the last gap can overshoot by at most itself; spare width goes
+    order[-1][1] -= max(0, over)            # into the gaps round robin so the layer is exactly `width` wide
+    for i in range(max(0, -over)):
+        order[i % len(order)][1] += 1
+    out = []
+    for f in range(frames):
+        img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        P = si.Pen(img)
+        x = 0
+        for n, (pi, gap) in enumerate(order):
+            bimg, slots, tip = pieces[pi]
+            y0 = height - bimg.height
+            img.alpha_composite(bimg, (x, y0)) if y0 >= 0 else img.alpha_composite(bimg.crop((0, -y0, bimg.width, bimg.height)), (x, 0))
+            if windows:
+                for wx, wy in slots:
+                    h = _hash(seed, x + wx, wy) % 10
+                    on = h < 3
+                    if frames > 1 and _hash(seed + 31 * f, x + wx, wy) % 17 == 0:
+                        on = not on                                      # a window switches as time passes
+                    if on and 0 <= y0 + wy + 1 < height:
+                        P.rect(x + wx, y0 + wy, x + wx, y0 + wy + 1, lit if lit and h == 0 else windows)
+            if tip and lit and (f // 2 + n) % 2 == 0 and y0 + tip[1] >= 0:
+                P.p(x + tip[0], y0 + tip[1], lit)                        # antenna light, blinking
+            x += bimg.width + gap
+        out.append(img)
+    return out if frames > 1 else out[0]
 
 
 # ============================================================================= props (side view)
@@ -769,7 +831,7 @@ def side_prop(kind, T, col, ol, night=False, p=None):
         P.v(cx - 3, 3, T + 2, mt[1])
         si.outline(img, ol)
         lamps = [(rd[3], col("r1")), (col("o2"), col("o0")), (col("e3"), col("e1"))]
-        on = 0 if night else 2
+        on = p.get("on", 0 if night else 2)
         for i, (bright, dim) in enumerate(lamps):
             y = 5 + i * 4
             Q = L if i == on else P
@@ -1337,7 +1399,7 @@ def gem_frames(n, col, ramp=("a0", "a1", "a2", "a3"), ol="ink"):
 # ============================================================================= spec checks
 
 SCENERY_KEYS = ("export_scales", "tile", "outline", "side", "topdown", "sky", "skyline", "foreground", "facades",
-                "props", "items", "pickups", "night", "demo", "columns")
+                "props", "items", "pickups", "night", "demo", "columns", "animate")
 NIGHT_DEFAULT = {"darken": 0.42, "tint": "b0", "amount": 0.45}
 
 
@@ -1463,6 +1525,103 @@ def validate_scenery(spec, col):
     return sc
 
 
+# ============================================================================= living props
+# Subtle, slow, cyclic loops so a level never looks frozen: foliage sways 1-2 px at the tips, hanging
+# props swing at the bottom, flames flicker, lamps buzz at night and traffic lights cycle.
+
+PROP_MOTIONS = {
+    "pine": ("sway", 1), "round_tree": ("sway", 1), "palm": ("sway", 2), "bush": ("sway", 1),
+    "flowers": ("sway", 1), "grass_tuft": ("sway", 1), "mushroom": ("sway", 1),
+    "vine": ("swing", 1), "chain": ("swing", 1),
+    "torch": ("flicker", 0), "lamp": ("buzz", 0), "traffic_light": ("signal", 0),
+}
+
+
+def _row_shift(img, offsets):
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    for y, dx in enumerate(offsets):
+        row = img.crop((0, y, img.width, y + 1))
+        out.alpha_composite(row, (dx, y)) if dx >= 0 else out.alpha_composite(row.crop((-dx, 0, img.width, 1)), (0, y))
+    return out
+
+
+def _sway_offsets(img, amp, hang):
+    bb = img.getchannel("A").getbbox()
+    if not bb:
+        return [[0] * img.height]
+    top, bot = bb[1], bb[3] - 1
+    span = max(1, bot - top)
+    seq = [0, 1, 0, -1] if amp == 1 else [0, 1, 2, 1, 0, -1, -2, -1]
+    frames = []
+    for a in seq:
+        offs = []
+        for y in range(img.height):
+            w = (y - top) / span if hang else (bot - y) / span          # the free end moves most
+            w = max(0.0, min(1.0, w)) ** 1.5
+            offs.append(int(round(a * w)))
+        frames.append(offs)
+    return frames
+
+
+def _shift_lights(lit, k):
+    """Move every lit colour k steps along the lit ramp (sorted by brightness): +1 brighter, -1 dimmer."""
+    cols = sorted({c for c in lit.getdata() if c[3]}, key=lambda c: c[0] * 3 + c[1] * 6 + c[2])
+    out = lit.copy()
+    if not cols:
+        return out
+    by_rgb = {}
+    for c in cols:
+        by_rgb.setdefault(c[:3], c)
+    rgbs = list(by_rgb)
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            c = px[x, y]
+            if c[3]:
+                i = rgbs.index(c[:3])
+                n = rgbs[max(0, min(len(rgbs) - 1, i + k))]
+                px[x, y] = n + (c[3],)
+    return out
+
+
+def prop_frames(kind, motion, img, litl, T, col, ol, night, pd, nd):
+    """Frames for a living prop (already night-processed like the still piece). Returns (frames, fps)."""
+    m, amp = motion
+
+    def finish(base, lit):
+        base = _night(base, night, nd, col) if night else base.copy()
+        base.alpha_composite(lit)
+        return base
+
+    if m in ("sway", "swing"):
+        offs = _sway_offsets(img, amp, m == "swing")
+        return [finish(_row_shift(img, o), _row_shift(litl, o)) for o in offs], 4 if amp == 1 else 6
+    if m == "signal":                                                    # green, amber, red, held like a street
+        out = []
+        for on, n in ((2, 4), (1, 1), (0, 3)):
+            pi, pl = side_prop(kind, T, col, ol, night, dict(pd, on=on))
+            out += [finish(pi, pl)] * n
+        return out, 1
+    if not any(a for a in litl.getchannel("A").getdata()):
+        return None, None                                                # nothing lit (a lamp by day)
+    lit_mask = litl.getchannel("A").point(lambda a: 255 if a == 255 else 0)
+    base = img.copy()
+    base.paste((0, 0, 0, 0), mask=lit_mask)                              # the flame is redrawn from the lit layer
+    if m == "flicker":
+        bb = lit_mask.getbbox()
+        tip = litl.crop((0, bb[1], litl.width, bb[1] + 1))
+        def lean(dx):
+            l2 = litl.copy()
+            l2.paste((0, 0, 0, 0), (0, bb[1], l2.width, bb[1] + 1))
+            l2.alpha_composite(tip, (dx, bb[1])) if dx >= 0 else l2.alpha_composite(tip.crop((-dx, 0, tip.width, 1)), (0, bb[1]))
+            return l2
+        seq = [litl, _shift_lights(lean(-1), 1), _shift_lights(litl, -1), lean(1)]
+        return [finish(base, l) for l in seq], 8
+    # buzz: a lamp that mostly holds and dips once in a while
+    seq = [litl, litl, litl, _shift_lights(litl, -1), litl, _shift_lights(litl, -1)]
+    return [finish(base, l) for l in seq], 4
+
+
 # ============================================================================= build (design size)
 
 class Build:
@@ -1474,6 +1633,7 @@ class Build:
         self.items = []      # (sprite suffix, image, shape, material)
         self.sheets = []     # (prefix suffix, {anim: frames}, anims, meta_extra, cell w, cell h)
         self.images = []     # (file suffix, image) one-off images: composites, demos
+        self.anims = {}      # piece or layer suffix -> (frames, fps): the living version used by the demo GIF
 
 
 def _night(img, night, nd, col, lights=None):
@@ -1487,6 +1647,7 @@ def build_scenery(spec, col, helpers, night=False):
     T = 16
     ol = col(sc.get("outline", "m0"))
     nd = dict(NIGHT_DEFAULT, **(sc["night"] if isinstance(sc.get("night"), dict) else {}))
+    animate = sc.get("animate", True)
     compose, masks = helpers["compose_blob_tile"], helpers["BLOB_MASKS"]
     B = Build()
     side_srcs = {}
@@ -1574,16 +1735,31 @@ def build_scenery(spec, col, helpers, night=False):
             depth = 0.9 - 0.5 * i / max(1, n - 1) if n > 1 else 0.6
             near = 1 - (depth - 0.4) / 0.5
             body = [_mix(c, tint, 0.55 * (1 - near)) for c in (ramp[0], ramp[1], ramp[min(2, len(ramp) - 1)])]
-            img = skyline_layer(w, h, near, int(k.get("seed", 3)) + i * 17, body,
-                                windows=(lit if night else _mix(win, body[1], 0.5)) if near > 0.3 else None,
-                                lit=lit if night else None)
+            seed = int(k.get("seed", 3)) + i * 17
+            pieces = skyline_pieces(int(k.get("pieces", 6)), h, near, seed, body)
+            living = bool(night and animate and near > 0.3)
+            nfr = 4 if living else 1
+            fr = skyline_layer(w, h, near, seed, body,
+                               windows=(lit if night else _mix(win, body[1], 0.5)) if near > 0.3 else None,
+                               lit=lit if night else None, pieces=pieces, frames=nfr)
+            fr = fr if nfr > 1 else [fr]
             if night:
-                img = night_version(img, nd["darken"] * 0.6, col(nd["tint"]), nd["amount"] * 0.6,
-                                    {lit[:3]: lit})
+                fr = [night_version(f, nd["darken"] * 0.6, col(nd["tint"]), nd["amount"] * 0.6, {lit[:3]: lit})
+                      for f in fr]
+            img = fr[0]
             layers.append((depth, img))
-            B.sheets.append((f"skyline{i + 1}", {"layer": [img]}, {"layer": {"frames": 1, "fps": 1, "loop": False}},
+            B.anims[f"skyline{i + 1}"] = (fr, 2)
+            B.sheets.append((f"skyline{i + 1}", {"layer": fr}, {"layer": {"frames": nfr, "fps": 2, "loop": nfr > 1}},
                              {"background": {"depth": round(depth, 2), "role": "layer", "seamless": True},
-                              "scenery": {"part": "skyline", "layer": i + 1}}, w, h))
+                              "scenery": {"part": "skyline", "layer": i + 1, "pieces": len(pieces)}}, w, h))
+            for j, (bimg, _, _) in enumerate(pieces):                    # each building as its own piece
+                pw, ph = -(-bimg.width // T) * T, -(-bimg.height // T) * T
+                canvas = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+                canvas.alpha_composite(bimg, ((pw - bimg.width) // 2, ph - bimg.height))
+                if night:
+                    canvas = night_version(canvas, nd["darken"] * 0.6, col(nd["tint"]), nd["amount"] * 0.6)
+                B.pieces.append((f"skyline{i + 1}_building{j + 1}", canvas, "skyline",
+                                 {"set": f"skyline{i + 1}", "part": "building", "depth": round(depth, 2)}))
         comp = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         if sc.get("sky"):
             k2 = sc["sky"]
@@ -1623,11 +1799,20 @@ def build_scenery(spec, col, helpers, night=False):
             kind = pd["kind"]
             pid = pd.get("id", kind)
             img, litl = side_prop(kind, T, col, ol, night, pd)
+            motion = PROP_MOTIONS.get(kind) if animate and pd.get("animate", True) else None
+            frames, fps = (prop_frames(kind, motion, img, litl, T, col, ol, night, pd, nd) if motion
+                           else (None, None))
             if night:
                 img = _night(img, night, nd, col)
                 img.alpha_composite(litl)
-            B.pieces.append((f"prop_{pid}", img, "props", {"set": SIDE_PROPS[kind][2], "kind": kind,
-                                                           "place": "ceiling" if SIDE_PROPS[kind][2] == "hanging" else "ground"}))
+            place = "ceiling" if SIDE_PROPS[kind][2] == "hanging" else "ground"
+            B.pieces.append((f"prop_{pid}", img, "props", {"set": SIDE_PROPS[kind][2], "kind": kind, "place": place}))
+            if frames and len(frames) > 1:
+                B.anims[f"prop_{pid}"] = (frames, fps)
+                B.sheets.append((f"prop_{pid}", {motion[0]: frames},
+                                 {motion[0]: {"frames": len(frames), "fps": fps, "loop": True}},
+                                 {"scenery": {"part": "prop", "kind": kind, "motion": motion[0]},
+                                  "unity": {"pivot": _pivot("props", {"place": place})}}, img.width, img.height))
     if sc.get("items"):
         for shape, mats in sc["items"].items():
             for m in mats:
@@ -1679,8 +1864,14 @@ def _blob_at(grid, x, y, ch, reduce, floor=True):
     return reduce(m)
 
 
-def side_demo(B, helpers, theme, sky_img=None, far=None, layers=()):
-    """A small platformer scene: sky, skyline / far layer, the first theme's blocks, platforms, a bridge and props."""
+def side_demo(B, helpers, theme, sky_img=None, far=None, layers=(), t=None):
+    """A small platformer scene: sky, skyline / far layer, the first theme's blocks, platforms, a bridge and props.
+    With a time `t` (seconds) the living pieces in B.anims (props, skyline layers) show their frame at t."""
+    def at(key, still):
+        if t is None or key not in B.anims:
+            return still
+        fr, fps = B.anims[key]
+        return fr[int(t * fps) % len(fr)]
     T = 16
     masks, reduce = list(helpers["BLOB_MASKS"]), helpers["reduce_mask"]
     gh, gw = len(SIDE_DEMO), len(SIDE_DEMO[0])
@@ -1689,7 +1880,8 @@ def side_demo(B, helpers, theme, sky_img=None, far=None, layers=()):
         sk = sky_img.resize((sky_img.width, gh * T), Image.NEAREST)
         for x in range(0, gw * T, sk.width):
             img.alpha_composite(sk, (x, 0))
-    for li in layers:
+    for i, li in enumerate(layers):
+        li = at(f"skyline{i + 1}", li)
         for x in range(0, gw * T, li.width):
             img.alpha_composite(li, (x, gh * T - li.height - T))
     if far is not None and sky_img is None and not layers:
@@ -1719,7 +1911,8 @@ def side_demo(B, helpers, theme, sky_img=None, far=None, layers=()):
                 img.alpha_composite(pieces["bridge"], (x * T, y * T - T // 2))
     spots = [(1, 7), (3, 8), (15, 6), (17, 6), (19, 6), (13, 3), (7, 5)]
     props = [p for p in B.pieces if p[2] == "props" and p[3]["place"] == "ground"][:len(spots)]
-    for (sx, sy), (_, pim, _, _) in zip(spots, props):
+    for (sx, sy), (sfx, pim, _, _) in zip(spots, props):
+        pim = at(sfx, pim)
         if sx * T + pim.width <= img.width:
             img.alpha_composite(pim, (sx * T, sy * T - pim.height))
     return img
@@ -1838,6 +2031,14 @@ def render_scenery(spec, col, out_dir, zoom, helpers):
             layers = [s[1]["layer"][0] for s in B.sheets if s[0].startswith("skyline")]
             far = next((s[1]["layer"][0] for s in B.sheets if s[0] == f"far_{first_side}"), None)
             demos.append(("side_demo", side_demo(B, helpers, first_side, sky, far, layers[:2])))
+            if B.anims and sc.get("animate", True):                      # the living scene, 4 s at 8 fps
+                living = [side_demo(B, helpers, first_side, sky, far, layers[:2], t=i / 8) for i in range(32)]
+                gp = os.path.join(out_dir, f"{name}{lsfx}_side_demo.gif")
+                z = max(1, min(zoom, 3))
+                living[0].resize((living[0].width * z, living[0].height * z), Image.NEAREST).save(
+                    gp, save_all=True, loop=0, duration=125, disposal=2,
+                    append_images=[f.resize((f.width * z, f.height * z), Image.NEAREST) for f in living[1:]])
+                out.setdefault("gifs", []).append(gp)
         td = top_demo(B, helpers)
         if td is not None:
             demos.append(("top_demo", td))
@@ -1880,9 +2081,11 @@ def render_scenery(spec, col, out_dir, zoom, helpers):
             for sfx, rendered, anims, meta_extra, W, H in B.sheets:
                 up = {a: [_up(f, k) for f in fr] for a, fr in rendered.items()}
                 png, _ = helpers["write_sheet"](f"{pre}_{sfx}", up, anims, out_dir, W * k, H * k,
-                                                dict(meta_extra, unity={"ppu": TS},
+                                                dict(meta_extra, unity=dict(meta_extra.get("unity", {}), ppu=TS),
                                                      lighting="night" if night else "day"))
                 out["sheets"].append(png)
+                if len(up.get("layer", [])) > 1:                         # a living layer keeps its still PNG too
+                    up["layer"][0].save(os.path.join(out_dir, f"{pre}_{sfx}_layer.png"))
             for sfx, im in B.images:
                 p = os.path.join(out_dir, f"{pre}_{sfx}.png")
                 _up(im, k).save(p)
