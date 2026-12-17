@@ -41,6 +41,7 @@ SpriteForge is a [Claude Code](https://claude.com/claude-code) plugin. Describe 
 - **Scenery kits**: platformer terrain in nine themes (seasons, lava, ice, desert, dungeon, industrial) from one layout, with rounded-corner versions, tinted background layers and a far tile; platforms and bridges; top-down terrain with water and cliffs; sky, skyline parallax layers built from separate buildings and modular facades; 27 props, with trees, lights and signals that move; item icons in material tiers; coin and gem loops; and a night version of everything.
 - **Animated actors without drawing**: an `actor` block draws humanoids (hair, hats, eight weapons, shield, cape) in side view or 4 / 8 top-down directions, seven animals with variants and a special move, and a mushroom enemy with stun. Each action has its own frame count, with anticipation, smears, hit events and two kinds of death. You get synced shadow, hit-flash and stun-star sheets, projectiles for casters and archers, strips named per action and direction, grids, GIFs and UI portraits.
 - **Whole UI kits from one spec**: a `uikit` block draws pill, icon and round buttons in four states, toggles with switch clips, checkboxes, slanted or capsule bars with fills and levels, glowing 9-slice frames, panels, gems, shields and winged badges, stars, hearts, LEDs and loading spinners, all in one material and colour system. Unity gets the atlas sliced with a 9-slice border per sprite.
+- **Card games**: a `cards` block draws a Clash Royale style hand: frames per rarity, cost drops, states, an elixir bar and the tap, deploy and shimmer effects.
 - **Spell packs in every element**: a `magic` block draws a spinning nova, a flame flare, a light pillar, a vortex, a ground portal and a projectile once, then recolours them into fire, arcane, ice, nature, earth, wind, spirit, blood, void (plus holy, lightning, poison or your own ramps). One-shots build up, peak and dissipate with one Unity clip per element; vortex, portal and projectile have an intro, a seamless loop and an end or impact, chained in Unity, with an additive prefab you spawn by element.
 - **Image import**: turn a reference picture (yours or AI-generated) into palette pixel art and animate it.
 - **Unity importer**: drop the output into `Assets/` and get sliced sprites, 9-slice borders, pivots, AnimationClips and an Animator Controller automatically.
@@ -130,6 +131,20 @@ Pill, icon and round buttons in normal, hover, pressed and disabled states; togg
 ```
 
 ![UI kit from one spec: button states, icon buttons, toggles, bars, glow frames, panels, gems, badges and spinners](samples/ui_kit.png)
+
+### Card games (`cards`)
+
+Card frames for common, rare, epic and legendary (iridescent) with a portrait window, a name banner and an elixir-cost drop; a card back; selected, disabled and cooldown states; a segmented elixir bar with every level and a fill clip; a tap ripple, a deploy puff and a legendary shimmer. Give it your cards and their portraits and it draws the whole hand.
+
+```json
+{"name": "cards_arena", "cards": {
+  "cards": [{"name": "Knight", "cost": 3, "rarity": "common", "portrait": "art/knight.png"},
+            {"name": "Dragon", "cost": 4, "rarity": "legendary"}],
+  "elixir": {"segments": 10}
+}}
+```
+
+![Card kit: rarity frames, cost drops, card back, states, sample cards and the elixir bar](samples/cards_kit.png)
 
 ### Magic VFX in every element (`magic`)
 
@@ -282,6 +297,8 @@ plugins/sprite-forge/
     scripts/sfactor.py                   procedural actors (humanoids in 1/4/8 directions, animals, mushroom enemy)
     scripts/sfui.py                      UI kits (buttons, toggles, bars, frames, badges, spinners)
     scripts/sfmagic.py                   magic VFX per element (one-shot spells, phased spells, projectiles, beams)
+    scripts/sfcards.py                   card-battle kit (rarity frames, cost drops, states, elixir bar, hand VFX)
+    scripts/sfgame.py                    game data (animator layout, events, hitboxes, footprints, normal maps)
     references/spec-format.md            spec reference
     examples/                            example specs (also usable as templates)
     unity/SpriteForgeImporter.cs         Unity importer + UI editor tools
@@ -304,6 +321,7 @@ Con una sola especificación también arma kits completos:
 - **Iconos de ítems**: 18 formas (espada, escudo, poción, gema…) en niveles de material con la misma silueta.
 - **Personajes**: humanoides de vista lateral o de 4 y 8 direcciones, enemigos (hongo) y siete animales, con sombras, destello de daño y retratos.
 - **Kit de interfaz**: botones con estados, interruptores, barras, marcos 9-slice, insignias y cargadores.
+- **Juegos de cartas**: marcos por rareza (común, rara, épica, legendaria), gota de costo, dorso, estados (seleccionada, bloqueada, en espera), barra de elixir y efectos de toque, despliegue y brillo.
 - **Efectos mágicos**: cada hechizo en nueve elementos, con inicio, bucle y final encadenados en Unity.
 - **Personajes listos para jugar en Unity**: un Animator con quieto, caminar y correr por velocidad, direcciones, ataques y daño desde cualquier estado y muerte, eventos de golpe en el cuadro exacto (`strike`, `spawn`, `hit`, `ground`) y un prefab con `SpriteForgeCharacter` para moverlo y atacar con una línea.
 - **Un estilo para todo el juego**: un `game_style.json` con paleta, PPU, contorno, límite de colores y tamaño por rol que todos los sprites usan, y `spriteforge.py audit <carpeta>` para revisar que todo el juego sea coherente.

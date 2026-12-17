@@ -11,6 +11,7 @@
   "bg_mountains.json": "256x144:8fec8534e0a75c3d22a62ceb8bdade25",
   "bg_sky.json": "768x144:3e74a7a7974d6c3027ec17b0d25c54eb",
   "bg_waterfall.json": "96x64:b38ab414769d6e2e870bd7e3adc650b4",
+  "cards_arena.json": "256x426:c57dc626bdb062341090422e2222ca9f",
   "env_farm.json": "256x192:5d2e6b2450b86ae7abd5b38c94eb16c0",
   "env_props.json": "256x160:8e726057388150980cd11948688810a4",
   "env_village.json": "256x176:6a73ea5bf744619fcab3c2a92f5a2535",
