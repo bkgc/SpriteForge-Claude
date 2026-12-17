@@ -1311,6 +1311,63 @@ class TestGame(unittest.TestCase):
             self.assertNotIn("animator", meta, ex)
 
 
+class TestStyle(unittest.TestCase):
+    """game_style.json: shared palette, PPU, sizes and colour budget, style lint and the folder audit."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.style = {"name": "g", "palette": "sweetie16", "unity": {"ppu": 16}, "max_colors": 6,
+                      "sizes": {"enemy": [16, 16]}}
+        with open(os.path.join(self.tmp, "game_style.json"), "w", encoding="utf-8") as f:
+            json.dump(self.style, f)
+        os.makedirs(os.path.join(self.tmp, "art"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def write(self, sp, name="s"):
+        p = os.path.join(self.tmp, "art", name + ".json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(sp, f)
+        return p
+
+    def test_found_and_merged(self):
+        p = self.write(spec(role="enemy"))
+        s = sf.load_spec(p)
+        self.assertEqual(s["unity"]["ppu"], 16)
+        self.assertEqual(s["palette"], "sweetie16")
+        s2 = sf.load_spec(self.write(spec(unity={"ppu": 32}, style=False), "b"))
+        self.assertNotIn("_style", s2)
+        s3 = sf.load_spec(self.write(spec(unity={"ppu": 32}), "c"))
+        self.assertEqual(s3["unity"]["ppu"], 32)  # the spec wins
+
+    def test_lint_size_and_meta(self):
+        p = self.write(spec(role="enemy"))
+        res = sf.render(p, os.path.join(self.tmp, "out"))
+        self.assertTrue(any("enemy sprites are 16x16" in w for w in res["lint"]), res["lint"])
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            meta = json.load(f)["meta"]
+        self.assertEqual((meta["style"], meta["role"]), ("g", "enemy"))
+
+    def test_unknown_key(self):
+        with open(os.path.join(self.tmp, "game_style.json"), "w", encoding="utf-8") as f:
+            json.dump({"pallete": "x"}, f)
+        with self.assertRaises(sf.SpecError):
+            sf.load_spec(self.write(spec()))
+
+    def test_audit(self):
+        sf.render(self.write(spec(role="enemy")), os.path.join(self.tmp, "out", "a"))
+        sf.render(self.write(spec(unity={"ppu": 32}, palette={"$base": "sweetie16", "9": "#123456"}), "b"),
+                  os.path.join(self.tmp, "out", "b"))
+        report, n = sf.audit(os.path.join(self.tmp, "out"), os.path.join(self.tmp, "game_style.json"))
+        text = "\n".join(report)
+        self.assertIn("mixed pixel sizes", text)
+        self.assertIn("32 pixels per unit, the game uses 16", text)
+        self.assertIn("outside the game palette", text)
+        self.assertIn("enemy cells are 8x8", text)
+        self.assertGreaterEqual(n, 4)
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

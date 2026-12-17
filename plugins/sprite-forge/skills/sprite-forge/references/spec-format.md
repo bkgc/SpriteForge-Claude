@@ -393,6 +393,12 @@ Tilesets: `"tileset": {"tile": 16, "variants": 3}` renders every blob tile 3 tim
 
 `"margin"` adds transparent room around the design canvas: an int, or `[left, top, right, bottom]`. Part coordinates and pivots stay in canvas coordinates, and the output cell is `(size + margin) × scale` (max 256). Parts are still drawn inside the canvas and only moving or rotating content uses the margin. Not available with `nine_slice` or tilesets.
 
+## Game style (`game_style.json`)
+
+A style file shared by every asset of a game. It is picked up automatically from the spec's folder or up to three folders above; `"style": "<path>"` names one, `"style": false` ignores it. Keys: `name`, `palette` (used by plain specs that set none; whole-sheet generators keep the forge palette), `unity` (merged under the spec's `unity`; its `ppu` also applies to actors and to `magic` when they set none), `outline`, `scale`, `drop_shadow`, `margin`, `max_colors` (the character colour budget), `sizes` (role → `[w, h]`), `light` and `notes` (free text for the art direction). Spec values always win.
+
+`"role"` (top level, or `character.role`) names what a sprite is for (`player`, `enemy`, `npc`, `prop`, `icon`...). It goes into the sheet JSON (`meta.role`) with `meta.style`. Lint warns when the cell size differs from `sizes[role]`, when colours exceed `max_colors`, or when a spec with its own palette uses colours outside the style palette. `spriteforge.py audit <folder> [--style file] [--strict]` checks every SpriteForge JSON in a folder: one pixel size for the whole world (PPU divided by `scale`, UI excluded), PPU and cell size against the style, and palette conformity of each base sheet.
+
 ## Unity
 
 `"unity": {"ppu": 16, "pivot": [0.5, 0.06]}` → `meta.unity`. `ppu` is in design pixels (use your tile size for every sprite of the game) and is multiplied by `scale` in the JSON. `pivot` is 0–1 of the cell (margin included), with a bottom-left origin, and goes between the feet for characters. The importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses both. Without them: PPU 100, pivot at the centre.

@@ -328,6 +328,8 @@ A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24],
 
 All cells in `<name>_sheet.png` are the same size (`meta.cell` in the JSON): one row per animation, in spec order; `frameTags` lists each animation's frames and fps.
 
+**Game style**: for a game with several assets, write one `game_style.json` at the root of its art folder (palette, `unity.ppu`, outline, `max_colors`, `sizes` per role) before drawing, give each spec a `"role"`, and run `python "<skill dir>/scripts/spriteforge.py" audit "<art folder>"` after a batch to catch mixed pixel sizes, wrong sizes and off-palette colours. See `references/spec-format.md` (Game style).
+
 **Unity (automatic)**: set `"unity": {"ppu": <game PPU>, "pivot": [0.5, 0.06]}` in the spec (pivot at the feet for characters), then install the importer once per project:
 ```
 python "<skill dir>/scripts/spriteforge.py" install-unity "<UnityProject>"
