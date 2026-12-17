@@ -1433,6 +1433,81 @@ class TestMobile(unittest.TestCase):
             self.assertEqual(m["unity"]["compression"], "auto")
 
 
+class TestCards(unittest.TestCase):
+    """Card-battle kit: rarity frames, cost drops, sample cards and states, elixir bar, hand VFX."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.res = sf.render(os.path.join(SKILL, "examples", "cards_arena.json"), os.path.join(cls.tmp, "out"))
+        with open(cls.res["atlas"][:-4] + ".json", encoding="utf-8") as f:
+            cls.doc = json.load(f)
+        cls.sprites = {sp["name"][len("cards_arena_"):]: sp for sp in cls.doc["sprites"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_pieces(self):
+        names = set(self.sprites)
+        for r in ("common", "rare", "epic", "legendary"):
+            self.assertIn(f"frame_{r}", names)
+            self.assertIn(f"banner_{r}", names)
+        for n in range(11):
+            self.assertIn(f"cost_{n}", names)
+        for n in ("card_back", "selected", "disabled", "cooldown", "card_knight", "card_knight_disabled",
+                  "card_dragon", "elixir_bar_frame", "elixir_segment", "elixir_bar_0", "elixir_bar_10"):
+            self.assertIn(n, names)
+        self.assertEqual(self.doc["meta"]["kind"], "card_kit")
+        self.assertEqual(self.sprites["card_witch"]["cost"], 5)
+        self.assertEqual(len(self.sprites["elixir_bar_frame"]["slots"]), 10)
+        win = self.sprites["frame_rare"]["window"]
+        self.assertTrue(win[2] > 20 and win[3] > 20, win)
+
+    def test_disabled_is_grey(self):
+        with Image.open(self.res["atlas"]) as im:
+            sp = self.sprites["card_archers_disabled"]
+            crop = im.convert("RGBA").crop((sp["x"], sp["y"], sp["x"] + sp["w"], sp["y"] + sp["h"]))
+        sat = [max(p[:3]) - min(p[:3]) for p in crop.getdata() if p[3]]
+        self.assertLess(max(sat), 12)
+
+    def test_sheets(self):
+        names = {os.path.basename(p) for p in self.res["sheets"]}
+        for n in ("tap_ripple", "deploy_puff", "legendary_shimmer", "selected_pulse", "cooldown",
+                  "elixir_segment_fill", "elixir_full"):
+            self.assertIn(f"cards_arena_{n}_sheet.png", names)
+        with open(os.path.join(self.res["out_dir"], "cards_arena_deploy_puff_sheet.json"), encoding="utf-8") as f:
+            meta = json.load(f)["meta"]
+        self.assertEqual(meta["vfx"]["layer"], "front")
+        self.assertNotIn("animator", meta)
+
+    def test_validation(self):
+        for bad, word in (({"wat": 1}, "unknown key"), ({"size": [60, 40]}, "taller"),
+                          ({"cards": [{"name": "X", "cost": 12}]}, "0..10"),
+                          ({"cards": [{"name": "Ñandú?"}]}, "font"), ({"rarities": ["mythic"]}, "rarities")):
+            with self.assertRaises(sf.SpecError) as e:
+                sf.validate({"name": "c", "cards": bad})
+            self.assertIn(word, str(e.exception))
+
+    def test_portrait_and_long_name(self):
+        art = os.path.join(self.tmp, "hero.png")
+        im = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+        for x in range(2, 10):
+            for y in range(2, 12):
+                im.putpixel((x, y), (200, 40, 40, 255))
+        im.save(art)
+        p = os.path.join(self.tmp, "c.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"name": "c", "style": False, "cards": {"cards": [
+                {"name": "Hero", "cost": 1, "portrait": "hero.png"},
+                {"name": "Very long name", "cost": 2}], "vfx": False, "elixir": False}}, f)
+        res = sf.render(p, os.path.join(self.tmp, "c_out"))
+        self.assertTrue(any("wider than the banner" in w for w in res["lint"]), res["lint"])
+        with Image.open(os.path.join(res["out_dir"], "pieces", "c_card_hero.png")) as card:
+            reds = sum(1 for px in card.convert("RGBA").getdata() if px[:3] == (200, 40, 40))
+        self.assertGreater(reds, 40)  # 8x10 scaled up by 2 into the window
+
+
 class TestNormals(unittest.TestCase):
     """Normal maps for URP 2D lights."""
 

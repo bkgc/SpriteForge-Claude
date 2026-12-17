@@ -306,6 +306,31 @@ Outputs:
 - `<name>_toggle_<material>_sheet` (`turn_on`, `turn_off`) and `<name>_spinner_<style>_<color>_sheet` (`spin`, looping), with `meta.ui`.
 - `<name>_preview.png`: the atlas, stretched 9-slice tests and the spinner frames.
 
+## Cards block
+
+A card-battle hand (Clash Royale style) from one spec: card frames per rarity, cost drops, sample cards with their states, an elixir bar and the effects around a hand. No `size` or `parts` needed; the palette defaults to `forge`.
+
+```jsonc
+{"name": "cards_arena", "cards": {
+  "size": [40, 52],                                   // card w 32..96, h 40..128, taller than wide
+  "rarities": ["common", "rare", "epic", "legendary"],  // frames and banners to draw
+  "cards": [{"name": "Knight", "cost": 3, "rarity": "common", "portrait": "art/knight.png"}],
+  "elixir": {"segments": 10, "segment_width": 10},   // or false
+  "elixir_color": "#c43c9a", "outline": "ink", "portrait_bg": "s0",
+  "back": true, "states": true, "vfx": true,
+  "reference_resolution": [270, 480], "columns": 256
+}}
+```
+
+Names use a 3x5 capital font (A-Z, 0-9, space, `- . ! '`, accents dropped); lint warns when a name is wider than the banner. `portrait` is a PNG relative to the spec, cropped to its art and fitted into the window (scaled up by whole steps when small, down when big); cards without one get a placeholder figure in their rarity colour.
+
+Outputs:
+
+- `<name>_atlas.png` + `.json` (`meta.kind` `card_kit`, `unity.ppu` 100, `meta.card` with the window and banner boxes): `frame_<rarity>` (with `window` [x, y, w, h] for your own portraits), `banner_<rarity>`, `cost_drop` and `cost_0`...`cost_10`, `card_back`, the overlays `selected` (3 px larger on each side), `disabled` and `cooldown`, every sample card as `card_<name>` and `card_<name>_disabled` (grey), and the elixir bar: `elixir_bar_frame` (with the `slots` x positions and `slot_y`), `elixir_segment`, `elixir_bar_0`...`elixir_bar_<segments>` and `elixir_drop`.
+- `pieces/<name>_<piece>.png`: one PNG per piece.
+- Sheets: `selected_pulse` (looping glow), `cooldown` (clock wipe from covered to clear), `elixir_segment_fill` (one segment filling), `elixir_full` (shine on the full bar), `tap_ripple` (screen tap, UI), `deploy_puff` (ground dust where a card lands, world PPU from the spec or game style, pivot at the ground) and `legendary_shimmer` (looping shine over the legendary frame).
+- `<name>_preview.png`: the atlas and a hand showing normal, selected, disabled and cooldown cards over a partly filled bar.
+
 ## Magic block
 
 Spell effects recoloured per element, drawn at 1x. No `size` or `parts` needed.

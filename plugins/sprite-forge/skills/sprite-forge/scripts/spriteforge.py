@@ -1172,7 +1172,7 @@ def spec_role(spec):
         return spec["role"]
     if ch.get("role"):
         return ch["role"]
-    if spec.get("ui") or spec.get("uikit"):
+    if spec.get("ui") or spec.get("uikit") or spec.get("cards"):
         return "ui"
     if spec.get("vfx") or spec.get("magic"):
         return "vfx"
@@ -1197,7 +1197,7 @@ def apply_style(spec):
     for k in ("outline", "scale", "drop_shadow", "margin"):
         if k in st and k not in spec and not gen:
             spec[k] = st[k]
-    if "normal_map" in st and "normal_map" not in spec and not (spec.get("ui") or spec.get("uikit")):
+    if "normal_map" in st and "normal_map" not in spec and not (spec.get("ui") or spec.get("uikit") or spec.get("cards")):
         spec["normal_map"] = st["normal_map"]
     if "max_colors" in st and isinstance(spec.get("character"), dict):
         spec["character"].setdefault("max_colors", st["max_colors"])
@@ -1377,6 +1377,7 @@ import sfscene  # noqa: E402  (level scenery: terrain themes, backgrounds, props
 import sfactor  # noqa: E402  (procedural actors: humanoids in 1/4/8 directions, animals, mushroom enemy)
 import sfui  # noqa: E402  (UI kit: buttons, toggles, bars, frames, badges, spinners)
 import sfmagic  # noqa: E402  (magic VFX: one effect recoloured per element, phased spells)
+import sfcards  # noqa: E402  (card-battle kit: card frames, cost drops, elixir bar, hand VFX)
 
 # whole-sheet generators: spec key -> (validate(spec, col), render(spec, col, out_dir, zoom, helpers)).
 # Their specs need no 'size' and their 'parts' may be empty.
@@ -1386,6 +1387,7 @@ GENERATOR_BLOCKS = {
     "actor": (sfactor.validate_actor, sfactor.render_actor),
     "uikit": (sfui.validate_uikit, sfui.render_uikit),
     "magic": (sfmagic.validate_magic, sfmagic.render_magic),
+    "cards": (sfcards.validate_cards, sfcards.render_cards),
 }
 
 

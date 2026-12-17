@@ -295,6 +295,10 @@ For a full animated cast without drawing parts by hand, write a spec with an `"a
 - **Files the way engines and asset packs expect**: one strip per action and direction (`Name-Action.png` for side views, `Action_Direction.png` for top-down, or `name_action`), `_Shadow` strips for jumps and deaths, a grid per action with one row per direction, GIFs, and a 48 px portrait plus a framed one for the UI.
 - **Unity**: every sheet becomes clips (one per action and direction, looping only where it should) and an Animator Controller; events in `meta.actor.events` name the frames where a hit lands (`strike`), a projectile leaves (`spawn`), damage is taken (`hit`), a jump leaves or lands (`takeoff`, `ground`) and a stun starts (`stun`).
 
+## Card games (a hand of cards from one spec)
+
+For card-battle games (Clash Royale style), write a spec with a `"cards"` block; see `examples/cards_arena.json` and the *Cards block* in `references/spec-format.md`. List the real cards with name, cost and rarity, and point `portrait` at the game's own sprites when they exist so the hand matches the arena. Keep names short enough for the banner (lint says when one is not), and check the preview for the cost numbers and the four rarities.
+
 ## UI kits (a whole kit from one spec)
 
 For a full set of game-UI pieces in one style, write a spec with a `"uikit"` block; see `examples/uikit_scifi.json` and the *UI kit block* in `references/spec-format.md`. Every section is on unless set to `false`, so `{"uikit": {}}` builds the default kit. The UI rules above still apply: everything is drawn at 1x on a 4 px grid.
