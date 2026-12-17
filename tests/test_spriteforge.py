@@ -1368,6 +1368,56 @@ class TestStyle(unittest.TestCase):
         self.assertGreaterEqual(n, 4)
 
 
+class TestNormals(unittest.TestCase):
+    """Normal maps for URP 2D lights."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfgame
+        cls.g = sfgame
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_dome_points_outwards(self):
+        img = Image.new("RGBA", (16, 16))
+        for y in range(2, 14):
+            for x in range(2, 14):
+                img.putpixel((x, y), (120, 120, 120, 255))
+        n = self.g.normal_map(img)
+        self.assertGreater(n.getpixel((13, 8))[0], 150)   # right edge leans right
+        self.assertLess(n.getpixel((2, 8))[0], 106)       # left edge leans left
+        self.assertGreater(n.getpixel((8, 2))[1], 150)    # top edge leans up (green up)
+        self.assertEqual(n.getpixel((0, 0))[3], 0)        # transparent outside
+        c = n.getpixel((8, 8))
+        self.assertTrue(abs(c[0] - 128) <= 2 and abs(c[1] - 128) <= 2 and c[2] > 250)
+
+    def test_tiles_are_seamless(self):
+        img = Image.new("RGBA", (16, 16), (100, 100, 100, 255))
+        n = self.g.normal_map(img, open_border=True)
+        self.assertEqual({n.getpixel((x, y))[:3] for x in range(16) for y in range(16)}, {(128, 128, 255)})
+
+    def test_sheet_and_flag(self):
+        out = os.path.join(self.tmp, "k")
+        res = sf.render(os.path.join(SKILL, "examples", "kit_knight.json"), out, normals=True)
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            meta = json.load(f)["meta"]
+        npng = os.path.join(out, meta["normal_map"])
+        with Image.open(npng) as a, Image.open(res["sheet"]) as b:
+            self.assertEqual(a.size, b.size)
+        self.assertFalse(any(fn.endswith("_normal.png") and ("flash" in fn or "silhouette" in fn)
+                             for fn in os.listdir(out)))
+        sf.render(os.path.join(SKILL, "examples", "slime.json"), os.path.join(self.tmp, "s"))
+        self.assertFalse(any(fn.endswith("_normal.png") for fn in os.listdir(os.path.join(self.tmp, "s"))))
+
+    def test_bad_options(self):
+        with self.assertRaises(sf.SpecError):
+            sf.normal_opts({"normal_map": {"bevel": 20}})
+        self.assertEqual(sf.normal_opts({"normal_map": True}), {})
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 
