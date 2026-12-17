@@ -1112,7 +1112,7 @@ def load_spec(path):
 
 STYLE_FILE = "game_style.json"
 STYLE_KEYS = ("name", "palette", "unity", "outline", "scale", "drop_shadow", "margin", "max_colors", "sizes",
-              "light", "notes")
+              "light", "notes", "normal_map")
 
 
 def find_style(spec_dir, explicit=None):
@@ -1152,6 +1152,20 @@ def load_style(path):
     return st
 
 
+def normal_opts(spec):
+    """None, or the options for sfgame.normal_map: "normal_map": true or {"bevel": 3, "relief": 0.35, "strength": 1.6}."""
+    nm = spec.get("normal_map")
+    if not nm:
+        return None
+    if nm is True:
+        return {}
+    if not isinstance(nm, dict) or any(k not in ("bevel", "relief", "strength") for k in nm):
+        raise SpecError("'normal_map' is true or {\"bevel\": px, \"relief\": 0-1, \"strength\": n}")
+    if "bevel" in nm and (not isinstance(nm["bevel"], int) or not 1 <= nm["bevel"] <= 8):
+        raise SpecError("'normal_map.bevel' must be an integer from 1 to 8")
+    return dict(nm)
+
+
 def spec_role(spec):
     ch = spec.get("character") or {}
     if spec.get("role"):
@@ -1183,6 +1197,8 @@ def apply_style(spec):
     for k in ("outline", "scale", "drop_shadow", "margin"):
         if k in st and k not in spec and not gen:
             spec[k] = st[k]
+    if "normal_map" in st and "normal_map" not in spec and not (spec.get("ui") or spec.get("uikit")):
+        spec["normal_map"] = st["normal_map"]
     if "max_colors" in st and isinstance(spec.get("character"), dict):
         spec["character"].setdefault("max_colors", st["max_colors"])
     spec["_style"] = dict(st, _path=path)
@@ -1978,6 +1994,7 @@ def checkerboard(w, h, cell=8):
 def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     meta_extra = dict(meta_extra)
     spec_events = meta_extra.pop("_spec_events", None)
+    want_normals = meta_extra.pop("_normal_map", None)
     cols = max(len(f) for f in rendered.values())
     sheet = Image.new("RGBA", (cols * W, len(rendered) * H), (0, 0, 0, 0))
     meta_frames, tags = [], []
@@ -1998,6 +2015,19 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     meta = {"app": "SpriteForge", "version": VERSION, "image": f"{prefix}_sheet.png",
             "size": {"w": sheet.width, "h": sheet.height}, "cell": {"w": W, "h": H}, "frameTags": tags}
     meta.update(meta_extra)
+    # flash and silhouette variants and drop shadows are flat colours: lighting them makes no sense
+    if want_normals is not None and not (meta_extra.get("variant_of") or meta_extra.get("overlay_for")
+                                         or meta_extra.get("layer") == "shadow"):
+        nsheet = Image.new("RGBA", sheet.size, (128, 128, 255, 0))
+        sc = int(meta_extra.get("scale") or 1)
+        for r, (an, frames) in enumerate(rendered.items()):
+            for c, fr in enumerate(frames):
+                # one normal per art pixel: compute at design size, then scale up like the sheet
+                small = fr.resize((max(1, W // sc), max(1, H // sc)), Image.NEAREST) if sc > 1 else fr
+                nm = sfgame.normal_map(small, **(want_normals if isinstance(want_normals, dict) else {}))
+                nsheet.paste(nm.resize((W, H), Image.NEAREST) if sc > 1 else nm, (c * W, r * H))
+        nsheet.save(os.path.join(out_dir, f"{prefix}_sheet_normal.png"))
+        meta["normal_map"] = f"{prefix}_sheet_normal.png"
     sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered},
                             meta_frames)
     with open(os.path.join(out_dir, f"{prefix}_sheet.json"), "w", encoding="utf-8") as f:
@@ -2563,8 +2593,10 @@ def lint_ui(spec, pal, anims, frames, spec_txt):
     return warns
 
 
-def render(spec_path, out_dir=None, write_frames=False, zoom=None):
+def render(spec_path, out_dir=None, write_frames=False, zoom=None, normals=None):
     spec = load_spec(spec_path)
+    if normals:
+        spec["normal_map"] = spec.get("normal_map") or True
     pal, anims = validate(spec)
     name = spec["name"]
     out_dir = out_dir or os.path.join(os.path.dirname(os.path.abspath(spec_path)), f"{name}_out")
@@ -2573,7 +2605,9 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     if gen:
         helpers = {"compose_blob_tile": compose_blob_tile, "BLOB_MASKS": BLOB_MASKS, "reduce_mask": reduce_mask,
                    "VERSION": VERSION, "checkerboard": checkerboard, "write_sheet": write_sheet, "pal": pal,
-                   "ppu": (spec.get("unity") or {}).get("ppu")}
+                   "ppu": (spec.get("unity") or {}).get("ppu"), "normal_map": normal_opts(spec)}
+        if helpers["normal_map"] is not None:
+            helpers["write_sheet"] = lambda *a: write_sheet(*a[:-1], dict(a[-1], _normal_map=helpers["normal_map"]))
         return GENERATOR_BLOCKS[gen][1](spec, lambda c: color(pal, c), out_dir, zoom or 3, helpers)
     if spec.get("tileset"):
         T = spec["tileset"]["tile"] * spec.get("scale", 1)
@@ -2587,7 +2621,7 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     for an, a in anims.items():
         rendered[an] = anim_frames(spec, pal, a, cache)
 
-    meta_extra = {"_spec_events": spec.get("events")}
+    meta_extra = {"_spec_events": spec.get("events"), "_normal_map": normal_opts(spec)}
     if spec.get("scale", 1) != 1:
         meta_extra["scale"] = spec["scale"]
     if spec.get("_style"):
@@ -2781,6 +2815,7 @@ def main(argv=None):
     r.add_argument("--out", help="output folder (with several specs: one subfolder per sprite)")
     r.add_argument("--frames", action="store_true", help="also write one PNG per frame")
     r.add_argument("--zoom", type=int, help="upscale factor for GIF and preview (default: auto)")
+    r.add_argument("--normals", action="store_true", help="also write normal maps for 2D lights (<name>_sheet_normal.png)")
     v = sub.add_parser("validate")
     v.add_argument("spec")
     li = sub.add_parser("lint", help="render in memory and report pixel-art quality warnings")
@@ -2814,7 +2849,7 @@ def main(argv=None):
                 out = a.out
                 if many and out:
                     out = os.path.join(out, load_spec(sp).get("name", os.path.splitext(os.path.basename(sp))[0]))
-                results.append(render(sp, out, a.frames, a.zoom))
+                results.append(render(sp, out, a.frames, a.zoom, a.normals))
             if many:
                 # UI kit: every UI element rendered together must share one pixel scale
                 specs_ = {sp: load_spec(sp) for sp in a.spec}

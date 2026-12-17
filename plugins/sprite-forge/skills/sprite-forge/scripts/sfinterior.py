@@ -1027,6 +1027,10 @@ def render_interior(spec, col, out_dir, zoom, helpers):
         a_img = atlas.resize((atlas.width * k, atlas.height * k), Image.NEAREST)
         a_png = os.path.join(out_dir, f"{pre}_atlas.png")
         a_img.save(a_png)
+        if helpers.get("normal_map") is not None:  # lit 2D: floors and walls stay seamless, furniture is bevelled
+            sfgame.normal_atlas(atlas.size, [(p[1], (pos[p[0]][0] * T, pos[p[0]][1] * T), p[2] != "props")
+                                             for p in pieces], helpers["normal_map"], k).save(
+                os.path.join(out_dir, f"{pre}_atlas_normal.png"))
         with open(os.path.join(out_dir, f"{pre}_atlas.json"), "w", encoding="utf-8") as f:
             json.dump({"sprites": sprites,
                        "meta": {"app": "SpriteForge", "version": helpers["VERSION"], "kind": "interior_atlas",

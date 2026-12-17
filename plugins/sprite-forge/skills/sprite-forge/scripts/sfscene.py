@@ -27,6 +27,8 @@ import random
 
 from PIL import Image, ImageDraw
 
+import sfgame  # normal maps
+
 import sfgen
 import sfinterior as si
 
@@ -2056,6 +2058,11 @@ def render_scenery(spec, col, out_dir, zoom, helpers):
                                          "h": im.height * k, "pivot": _pivot(group, info), "group": group}, **info))
                 png = os.path.join(out_dir, f"{pre}_atlas.png")
                 _up(atlas, k).save(png)
+                if helpers.get("normal_map") is not None:  # lit 2D: ground pieces stay seamless, props are bevelled
+                    sfgame.normal_atlas(atlas.size, [(im, (apos[sfx][0] * 16, apos[sfx][1] * 16),
+                                                      group in ("ground", "platforms", "facades"))
+                                                     for sfx, im, group, _ in B.pieces], helpers["normal_map"], k).save(
+                        os.path.join(out_dir, f"{pre}_atlas_normal.png"))
                 with open(os.path.join(out_dir, f"{pre}_atlas.json"), "w", encoding="utf-8") as f:
                     json.dump({"sprites": sprites, "meta": {
                         "app": "SpriteForge", "version": helpers["VERSION"], "kind": "scenery_atlas",
