@@ -1100,7 +1100,248 @@ def load_spec(path):
         raise SpecError(f"cannot read spec: {e}")
     if isinstance(spec, dict):
         spec["_dir"] = os.path.dirname(os.path.abspath(path))
+        apply_style(spec)
     return spec
+
+
+# ============================================================================= game style profile
+# One game_style.json shared by every asset of a game: palette, PPU, outline, scale, colour budget and the
+# cell size per role. A spec uses it with "style": "path/to/game_style.json", or automatically when a
+# game_style.json sits in the spec's folder or up to three folders above. "style": false opts out.
+# Spec values always win over the style.
+
+STYLE_FILE = "game_style.json"
+STYLE_KEYS = ("name", "palette", "unity", "outline", "scale", "drop_shadow", "margin", "max_colors", "sizes",
+              "light", "notes", "normal_map")
+
+
+def find_style(spec_dir, explicit=None):
+    if explicit is False:
+        return None
+    if isinstance(explicit, str):
+        p = explicit if os.path.isabs(explicit) else os.path.join(spec_dir, explicit)
+        if not os.path.isfile(p):
+            raise SpecError(f"style: cannot find '{explicit}'")
+        return os.path.abspath(p)
+    d = os.path.abspath(spec_dir)
+    for _ in range(4):
+        p = os.path.join(d, STYLE_FILE)
+        if os.path.isfile(p):
+            return p
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return None
+
+
+def load_style(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        raise SpecError(f"style '{path}': {e}")
+    if not isinstance(st, dict):
+        raise SpecError(f"style '{path}' must be a JSON object")
+    bad = [k for k in st if k not in STYLE_KEYS and not k.startswith("$")]
+    if bad:
+        raise SpecError(f"style: unknown key(s) {', '.join(bad)} ({', '.join(STYLE_KEYS)})")
+    sizes = st.get("sizes") or {}
+    if not isinstance(sizes, dict) or not all(isinstance(v, list) and len(v) == 2 for v in sizes.values()):
+        raise SpecError("style: 'sizes' maps a role to [width, height], e.g. {\"player\": [32, 32]}")
+    return st
+
+
+def normal_opts(spec):
+    """None, or the options for sfgame.normal_map: "normal_map": true or {"bevel": 3, "relief": 0.35, "strength": 1.6}."""
+    nm = spec.get("normal_map")
+    if not nm:
+        return None
+    if nm is True:
+        return {}
+    if not isinstance(nm, dict) or any(k not in ("bevel", "relief", "strength") for k in nm):
+        raise SpecError("'normal_map' is true or {\"bevel\": px, \"relief\": 0-1, \"strength\": n}")
+    if "bevel" in nm and (not isinstance(nm["bevel"], int) or not 1 <= nm["bevel"] <= 8):
+        raise SpecError("'normal_map.bevel' must be an integer from 1 to 8")
+    return dict(nm)
+
+
+def spec_role(spec):
+    ch = spec.get("character") or {}
+    if spec.get("role"):
+        return spec["role"]
+    if ch.get("role"):
+        return ch["role"]
+    if spec.get("ui") or spec.get("uikit"):
+        return "ui"
+    if spec.get("vfx") or spec.get("magic"):
+        return "vfx"
+    if spec.get("background"):
+        return "background"
+    return None
+
+
+def apply_style(spec):
+    path = find_style(spec["_dir"], spec.get("style"))
+    if not path:
+        return spec
+    st = load_style(path)
+    gen = generator_block(spec)
+    # generators draw with named colour keys of the forge palette: only plain specs take the style palette
+    if "palette" in st and "palette" not in spec and not gen:
+        spec["palette"] = st["palette"]
+    if isinstance(st.get("unity"), dict):
+        spec["unity"] = dict(st["unity"], **(spec.get("unity") or {}))
+        if spec.get("magic") is not None and isinstance(spec["magic"], dict) and "ppu" in st["unity"]:
+            spec["magic"].setdefault("ppu", st["unity"]["ppu"])
+    for k in ("outline", "scale", "drop_shadow", "margin"):
+        if k in st and k not in spec and not gen:
+            spec[k] = st[k]
+    if "normal_map" in st and "normal_map" not in spec and not (spec.get("ui") or spec.get("uikit")):
+        spec["normal_map"] = st["normal_map"]
+    if "max_colors" in st and isinstance(spec.get("character"), dict):
+        spec["character"].setdefault("max_colors", st["max_colors"])
+    spec["_style"] = dict(st, _path=path)
+    return spec
+
+
+def style_palette_rgb(st):
+    """Opaque RGB colours of the style's palette (named base, hex dict, or $base + overrides)."""
+    if not st or "palette" not in st:
+        return None
+    try:
+        pal = build_palette(st["palette"])
+    except SpecError:
+        return None
+    out = set()
+    for v in pal.values():
+        if isinstance(v, tuple) and len(v) == 4 and v[3] > 0:
+            out.add(v[:3])
+    return out
+
+
+def audit(folder, style_path=None):
+    """Check a whole asset folder (a game's Assets/Art, an output folder) for consistency.
+    Returns (report lines, issue count)."""
+    folder = os.path.abspath(folder)
+    st_path = find_style(folder, style_path) if style_path else find_style(folder)
+    st = load_style(st_path) if st_path else None
+    pal = style_palette_rgb(st)
+    style_ppu = ((st or {}).get("unity") or {}).get("ppu")
+    sizes = (st or {}).get("sizes") or {}
+    lines, issues = [], 0
+    density = {}
+    files = 0
+    for root, _, names in os.walk(folder):
+        for fn in sorted(names):
+            if not fn.endswith(".json") or fn == STYLE_FILE:
+                continue
+            jp = os.path.join(root, fn)
+            try:
+                with open(jp, encoding="utf-8") as f:
+                    doc = json.load(f)
+            except (OSError, json.JSONDecodeError):
+                continue
+            meta = doc.get("meta") if isinstance(doc, dict) else None
+            if not isinstance(meta, dict) or meta.get("app") != "SpriteForge":
+                continue
+            files += 1
+            if meta.get("variant_of") or meta.get("overlay_for") or meta.get("layer_of"):
+                continue  # flash, silhouette, shadow and gear sheets follow their base sheet
+            rel = os.path.relpath(jp, folder)
+            ui = bool(meta.get("ui")) or meta.get("kind") == "ui_kit" or meta.get("role") == "ui"
+            ppu = (meta.get("unity") or {}).get("ppu")
+            if ppu and not ui:
+                dppu = ppu / (meta.get("scale") or 1)
+                density.setdefault(round(dppu, 3), []).append(rel)
+                if style_ppu and abs(dppu - style_ppu) > 1e-6:
+                    lines.append(f"{rel}: {dppu:g} pixels per unit, the game uses {style_ppu}")
+                    issues += 1
+            role = meta.get("role")
+            cell = meta.get("cell")
+            if role in sizes and cell and [cell["w"], cell["h"]] != list(sizes[role]):
+                w, h = sizes[role]
+                lines.append(f"{rel}: {role} cells are {cell['w']}x{cell['h']}, the game uses {w}x{h}")
+                issues += 1
+            png = os.path.join(root, meta.get("image") or "")
+            if pal and meta.get("image") and os.path.isfile(png) and not meta.get("background"):
+                im = Image.open(png).convert("RGBA")
+                off, total = 0, 0
+                offc = set()
+                for cnt, c in im.getcolors(im.width * im.height) or []:
+                    if c[3] < 128:
+                        continue
+                    total += cnt
+                    if c[:3] not in pal:
+                        off += cnt
+                        offc.add(c[:3])
+                if off:
+                    lines.append(f"{rel}: {len(offc)} colour(s) outside the game palette on "
+                                 f"{100 * off / max(total, 1):.0f}% of its pixels")
+                    issues += 1
+    if len(density) > 1:
+        groups = "; ".join(f"{k:g} px/unit: {len(v)} file(s), e.g. {v[0]}" for k, v in sorted(density.items()))
+        lines.insert(0, f"mixed pixel sizes (mixels) in the world: {groups}")
+        issues += 1
+    head = f"{files} SpriteForge file(s) in {folder}" + (f", style {os.path.relpath(st_path, folder)}" if st_path else
+                                                          ", no game_style.json found")
+    return [head] + (lines or ["no problems found"]), issues
+
+
+def lint_style(spec, frames_by_anim, used, W, H):
+    """Checks against the game's style profile: cell size for the role, colour budget, palette."""
+    st = spec.get("_style")
+    if not st:
+        return []
+    warns = []
+    name = st.get("name") or os.path.basename(st["_path"])
+    role = spec_role(spec)
+    want = (st.get("sizes") or {}).get(role) if role else None
+    if want and [W, H] != list(want):
+        warns.append(f"style {name}: {role} sprites are {want[0]}x{want[1]} in this game, this one is {W}x{H}")
+    mc = st.get("max_colors")
+    if mc and len(used) > mc and role not in ("background",):
+        warns.append(f"style {name}: {len(used)} colours, the game's budget is {mc}")
+    pal = style_palette_rgb(st)
+    if pal and "palette" in spec and spec["palette"] != st.get("palette"):
+        off = sorted(c for c in used if c not in pal)
+        if off:
+            sample = ", ".join("#%02x%02x%02x" % c for c in off[:3])
+            warns.append(f"style {name}: {len(off)} colour(s) outside the game palette ({sample}...)")
+    return warns
+
+
+COMPRESSIONS = ("none", "auto", "astc4", "astc6", "etc2", "rgba32")
+MOBILE_SIDE = 2048  # older phones refuse textures past this
+
+
+def lint_mobile(spec, frames_by_anim, W, H):
+    """Sheet size against the mobile texture limit, and the unity mobile keys."""
+    warns = []
+    u = spec.get("unity") or {}
+    comp = u.get("compression")
+    if comp is not None and comp not in COMPRESSIONS:
+        warns.append(f"unity.compression '{comp}' is not one of {', '.join(COMPRESSIONS)}")
+    ms = u.get("max_size")
+    if ms is not None and (not isinstance(ms, int) or ms < 32 or ms & (ms - 1)):
+        warns.append(f"unity.max_size {ms} should be a power of two of at least 32 (e.g. 1024, 2048)")
+        ms = None
+    if not frames_by_anim:
+        return warns
+    sc = spec.get("scale", 1)
+    cw, ch = W * sc, H * sc
+    cols = max(len(f) for f in frames_by_anim.values())
+    if ms and cw > ms:
+        warns.append(f"unity.max_size {ms} is smaller than one {cw}px frame")
+        return warns
+    per_row = max(1, ms // cw) if ms and cols * cw > ms else cols
+    rows = sum(-(-len(f) // per_row) for f in frames_by_anim.values())
+    sw, sh = min(cols, per_row) * cw, rows * ch
+    if max(sw, sh) > MOBILE_SIDE:
+        hint = "set unity.max_size to wrap long animations onto more rows" if sw > MOBILE_SIDE and not ms \
+            else "split the animations over two specs or lower 'scale'"
+        warns.append(f"sheet is {sw}x{sh}px, over the {MOBILE_SIDE}px mobile limit: {hint}")
+    return warns
 
 
 POST_KEYS = ("from", "flip_x", "reverse", "pingpong")
@@ -1786,27 +2027,56 @@ def checkerboard(w, h, cell=8):
 def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     meta_extra = dict(meta_extra)
     spec_events = meta_extra.pop("_spec_events", None)
+    want_normals = meta_extra.pop("_normal_map", None)
     cols = max(len(f) for f in rendered.values())
-    sheet = Image.new("RGBA", (cols * W, len(rendered) * H), (0, 0, 0, 0))
+    # unity.max_size: long animations wrap onto extra rows so no side of the sheet passes the mobile limit
+    max_size = int(((meta_extra.get("unity") or {}).get("max_size")) or 0)
+    per_row = max(1, max_size // W) if max_size and cols * W > max_size else cols
+    rows_of = {an: -(-len(f) // per_row) for an, f in rendered.items()}
+    cols = min(cols, per_row)
+    sheet = Image.new("RGBA", (cols * W, sum(rows_of.values()) * H), (0, 0, 0, 0))
     meta_frames, tags = [], []
     idx = 0
-    for r, (an, frames) in enumerate(rendered.items()):
+    r = 0
+    for an, frames in rendered.items():
         fps = anims[an].get("fps", 8)
         durs = anim_durations(anims[an])
         start = idx
         for c, fr in enumerate(frames):
-            sheet.paste(fr, (c * W, r * H))
-            meta_frames.append({"filename": f"{prefix}_{an}_{c}", "frame": {"x": c * W, "y": r * H, "w": W, "h": H},
+            x, y = (c % per_row) * W, (r + c // per_row) * H
+            sheet.paste(fr, (x, y))
+            meta_frames.append({"filename": f"{prefix}_{an}_{c}", "frame": {"x": x, "y": y, "w": W, "h": H},
                                 "duration": durs[c]})
             idx += 1
-        tags.append({"name": an, "from": start, "to": idx - 1, "direction": "forward", "fps": fps,
-                     "loop": anims[an].get("loop", True), "row": r})
+        tag = {"name": an, "from": start, "to": idx - 1, "direction": "forward", "fps": fps,
+               "loop": anims[an].get("loop", True), "row": r}
+        if rows_of[an] > 1:
+            tag["rows"] = rows_of[an]
+        tags.append(tag)
+        r += rows_of[an]
     png = os.path.join(out_dir, f"{prefix}_sheet.png")
     sheet.save(png)
     meta = {"app": "SpriteForge", "version": VERSION, "image": f"{prefix}_sheet.png",
             "size": {"w": sheet.width, "h": sheet.height}, "cell": {"w": W, "h": H}, "frameTags": tags}
     meta.update(meta_extra)
-    sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered})
+    # flash and silhouette variants and drop shadows are flat colours: lighting them makes no sense
+    if want_normals is not None and not (meta_extra.get("variant_of") or meta_extra.get("overlay_for")
+                                         or meta_extra.get("layer") == "shadow"):
+        nsheet = Image.new("RGBA", sheet.size, (128, 128, 255, 0))
+        sc = int(meta_extra.get("scale") or 1)
+        fi = 0
+        for an, frames in rendered.items():
+            for fr in frames:
+                # one normal per art pixel: compute at design size, then scale up like the sheet
+                small = fr.resize((max(1, W // sc), max(1, H // sc)), Image.NEAREST) if sc > 1 else fr
+                nm = sfgame.normal_map(small, **(want_normals if isinstance(want_normals, dict) else {}))
+                rect = meta_frames[fi]["frame"]
+                fi += 1
+                nsheet.paste(nm.resize((W, H), Image.NEAREST) if sc > 1 else nm, (rect["x"], rect["y"]))
+        nsheet.save(os.path.join(out_dir, f"{prefix}_sheet_normal.png"))
+        meta["normal_map"] = f"{prefix}_sheet_normal.png"
+    sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered},
+                            meta_frames)
     with open(os.path.join(out_dir, f"{prefix}_sheet.json"), "w", encoding="utf-8") as f:
         json.dump({"frames": meta_frames, "meta": meta}, f, indent=2)
     states = []
@@ -1971,6 +2241,8 @@ def lint(spec, pal, anims, rendered):
         warns.append("palette: pure black #000000 used; prefer a dark blue/purple (sweetie16 '0' = #1a1c2c)")
     if (255, 255, 255) in used:
         warns.append("palette: pure white #ffffff used; prefer a cream/off-white (sweetie16 'c' = #f4f4f4)")
+    warns += lint_style(spec, frames_by_anim, used, W, H)
+    warns += lint_mobile(spec, frames_by_anim, W, H)
 
     is_ui = bool(spec.get("nine_slice")) or all(a["frames"] == 1 for a in anims.values())
     is_vfx = bool(spec.get("vfx"))
@@ -2369,8 +2641,42 @@ def lint_ui(spec, pal, anims, frames, spec_txt):
     return warns
 
 
-def render(spec_path, out_dir=None, write_frames=False, zoom=None):
+MOBILE_KEYS = ("compression", "max_size")
+
+
+def _json_stamps(out_dir):
+    return {f: os.path.getmtime(os.path.join(out_dir, f)) for f in os.listdir(out_dir) if f.endswith(".json")}
+
+
+def stamp_mobile(out_dir, before, spec):
+    """Generators write their own unity block; copy the spec's (or game style's) mobile import keys into
+    every SpriteForge JSON this render wrote, so the Unity importer compresses those textures too."""
+    keys = {k: v for k, v in (spec.get("unity") or {}).items() if k in MOBILE_KEYS}
+    if not keys:
+        return
+    for f, t in _json_stamps(out_dir).items():
+        if before.get(f) == t:
+            continue
+        path = os.path.join(out_dir, f)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        meta = doc.get("meta") if isinstance(doc, dict) else None
+        if not isinstance(meta, dict) or meta.get("app") != "SpriteForge":
+            continue
+        u = meta.setdefault("unity", {})
+        for k, v in keys.items():
+            u.setdefault(k, v)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+
+
+def render(spec_path, out_dir=None, write_frames=False, zoom=None, normals=None):
     spec = load_spec(spec_path)
+    if normals:
+        spec["normal_map"] = spec.get("normal_map") or True
     pal, anims = validate(spec)
     name = spec["name"]
     out_dir = out_dir or os.path.join(os.path.dirname(os.path.abspath(spec_path)), f"{name}_out")
@@ -2378,11 +2684,20 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     gen = generator_block(spec)
     if gen:
         helpers = {"compose_blob_tile": compose_blob_tile, "BLOB_MASKS": BLOB_MASKS, "reduce_mask": reduce_mask,
-                   "VERSION": VERSION, "checkerboard": checkerboard, "write_sheet": write_sheet, "pal": pal}
-        return GENERATOR_BLOCKS[gen][1](spec, lambda c: color(pal, c), out_dir, zoom or 3, helpers)
+                   "VERSION": VERSION, "checkerboard": checkerboard, "write_sheet": write_sheet, "pal": pal,
+                   "ppu": (spec.get("unity") or {}).get("ppu"), "normal_map": normal_opts(spec)}
+        if helpers["normal_map"] is not None:
+            helpers["write_sheet"] = lambda *a: write_sheet(*a[:-1], dict(a[-1], _normal_map=helpers["normal_map"]))
+        before = _json_stamps(out_dir)
+        res = GENERATOR_BLOCKS[gen][1](spec, lambda c: color(pal, c), out_dir, zoom or 3, helpers)
+        stamp_mobile(out_dir, before, spec)
+        return res
     if spec.get("tileset"):
         T = spec["tileset"]["tile"] * spec.get("scale", 1)
-        return render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
+        before = _json_stamps(out_dir)
+        res = render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
+        stamp_mobile(out_dir, before, spec)
+        return res
     W, H = cell_size(spec)[0] * spec.get("scale", 1), cell_size(spec)[1] * spec.get("scale", 1)
     if zoom is None:
         zoom = max(1, min(8, 160 // max(W, H)))
@@ -2392,7 +2707,13 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     for an, a in anims.items():
         rendered[an] = anim_frames(spec, pal, a, cache)
 
-    meta_extra = {"_spec_events": spec.get("events")}
+    meta_extra = {"_spec_events": spec.get("events"), "_normal_map": normal_opts(spec)}
+    if spec.get("scale", 1) != 1:
+        meta_extra["scale"] = spec["scale"]
+    if spec.get("_style"):
+        meta_extra["style"] = spec["_style"].get("name") or os.path.basename(spec["_style"]["_path"])
+    if spec_role(spec):
+        meta_extra["role"] = spec_role(spec)
     border = None
     if spec.get("nine_slice"):
         sc = spec.get("scale", 1)
@@ -2580,6 +2901,7 @@ def main(argv=None):
     r.add_argument("--out", help="output folder (with several specs: one subfolder per sprite)")
     r.add_argument("--frames", action="store_true", help="also write one PNG per frame")
     r.add_argument("--zoom", type=int, help="upscale factor for GIF and preview (default: auto)")
+    r.add_argument("--normals", action="store_true", help="also write normal maps for 2D lights (<name>_sheet_normal.png)")
     v = sub.add_parser("validate")
     v.add_argument("spec")
     li = sub.add_parser("lint", help="render in memory and report pixel-art quality warnings")
@@ -2600,6 +2922,10 @@ def main(argv=None):
         k.add_argument("--" + opt)
     u = sub.add_parser("install-unity", help="copy the Unity importer into a Unity project")
     u.add_argument("project")
+    au = sub.add_parser("audit", help="check a whole asset folder against the game style (PPU, sizes, palette)")
+    au.add_argument("folder")
+    au.add_argument("--style", help="game_style.json (default: found in the folder or above)")
+    au.add_argument("--strict", action="store_true", help="exit with status 1 when problems are found")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "render":
@@ -2609,7 +2935,7 @@ def main(argv=None):
                 out = a.out
                 if many and out:
                     out = os.path.join(out, load_spec(sp).get("name", os.path.splitext(os.path.basename(sp))[0]))
-                results.append(render(sp, out, a.frames, a.zoom))
+                results.append(render(sp, out, a.frames, a.zoom, a.normals))
             if many:
                 # UI kit: every UI element rendered together must share one pixel scale
                 specs_ = {sp: load_spec(sp) for sp in a.spec}
@@ -2633,6 +2959,11 @@ def main(argv=None):
                         if sp in sps:
                             r_.setdefault("lint", []).extend(ws)
             print(json.dumps(results if many else results[0], indent=2))
+        elif a.cmd == "audit":
+            report, n = audit(a.folder, a.style)
+            print("\n".join(report))
+            if n and a.strict:
+                return 1
         elif a.cmd == "lint":
             total = 0
             for sp in a.spec:

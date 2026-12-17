@@ -35,6 +35,8 @@
 // seamless layer textures import with Wrap Mode U = Repeat for the SpriteForge/ScrollUV shader.
 //        Tools > SpriteForge > Create Sorting Layers (Background, GroundFX, Characters, VFX, Foreground)
 //        Tools > SpriteForge > Backgrounds > Setup Pixel Perfect Camera / Create Ambient Particles
+//   <name>_sheet_normal.png / <name>_atlas_normal.png -> Normal map (Point, no compression), set as the
+//                                             sheet's _NormalMap secondary texture for URP 2D lights.
 // Character specs with "layers" also export <name>_<layer>_sheet.png (equipment, shadow) with the same frames;
 //        Tools > SpriteForge > Characters > Add Layer Sheet To Selected Character... syncs them to the body.
 
@@ -52,9 +54,9 @@ namespace SpriteForge.EditorTools
 {
     [Serializable] internal class SFRect { public int x, y, w, h; }
     [Serializable] internal class SFSize { public int w, h; }
-    [Serializable] internal class SFFrame { public string filename; public SFRect frame; public int duration; }
+    [Serializable] internal class SFFrame { public string filename; public SFRect frame; public int duration; public int[] hurtbox; public int[] hitbox; }
     [Serializable] internal class SFTag { public string name; public int from; public int to; public float fps; public bool loop; public int row; }
-    [Serializable] internal class SFUnity { public float ppu; public float[] pivot; }
+    [Serializable] internal class SFUnity { public float ppu; public float[] pivot; public string compression; public int max_size; }
     [Serializable] internal class SFUi { public int[] reference_resolution; public int grid; }
     [Serializable] internal class SFVfx { public string blend; public string layer; public bool phased; public string end_phase; public string[] elements; }
     [Serializable] internal class SFBackground { public float depth; public string role; public bool seamless; public float scroll; }
@@ -72,9 +74,10 @@ namespace SpriteForge.EditorTools
         public SFAnimator animator; public SFEvent[] events;
         public string variant_of; public string layer_of; public string layer;
         public SFRuleTile[] rule_tiles;
+        public string kind; public string role;
     }
     [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
-    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; public int[] border; }
+    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; public int[] border; public int[] footprint; }
     [Serializable] internal class SFRule { public string[] sprites; public string output; public int[] neighbors; }
     [Serializable] internal class SFRuleTile { public string name; public string kind; public string @default; public SFRule[] rules; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFSprite[] sprites; public SFMeta meta; }
@@ -106,7 +109,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 9;
+        public override uint GetVersion() => 12;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -114,6 +117,7 @@ namespace SpriteForge.EditorTools
             string dir = Path.GetDirectoryName(assetPath) ?? "";
             string file = Path.GetFileNameWithoutExtension(assetPath);
             if (file.EndsWith("_preview", StringComparison.Ordinal)) return null;
+            if (NormalMapBase(assetPath) != null) return null; // imported as a normal map, see below
 
             if (file.EndsWith("_atlas", StringComparison.Ordinal))
             {
@@ -173,8 +177,33 @@ namespace SpriteForge.EditorTools
             }
         }
 
+        // <name>_sheet_normal.png / <name>_atlas_normal.png next to their sheet or atlas (render --normals, or
+        // "normal_map" in the spec or the game style): lighting data for URP 2D lights. Returns the base PNG path.
+        internal static string NormalMapBase(string assetPath)
+        {
+            string file = Path.GetFileNameWithoutExtension(assetPath);
+            if (!file.EndsWith("_normal", StringComparison.Ordinal)) return null;
+            string baseFile = file.Substring(0, file.Length - "_normal".Length);
+            if (!baseFile.EndsWith("_sheet", StringComparison.Ordinal) && !baseFile.EndsWith("_atlas", StringComparison.Ordinal))
+                return null;
+            string dir = Path.GetDirectoryName(assetPath) ?? "";
+            string json = Path.Combine(dir, baseFile + ".json");
+            return File.Exists(json) && Load(json) != null ? Path.Combine(dir, baseFile + ".png").Replace('\\', '/') : null;
+        }
+
         void OnPreprocessTexture()
         {
+            if (NormalMapBase(assetPath) != null)
+            {
+                var nti = (TextureImporter)assetImporter;
+                nti.textureType = TextureImporterType.NormalMap;
+                nti.filterMode = FilterMode.Point;
+                nti.textureCompression = TextureImporterCompression.Uncompressed;
+                nti.mipmapEnabled = false;
+                nti.convertToNormalmap = false;
+                nti.wrapMode = TextureWrapMode.Clamp;
+                return;
+            }
             SFInfo info = Identify(assetPath);
             if (info == null) return;
             var ti = (TextureImporter)assetImporter;
@@ -199,6 +228,8 @@ namespace SpriteForge.EditorTools
             settings.spritePivot = info.Pivot;
             if (info.kind == SFKind.Single && info.HasBorder) settings.spriteBorder = info.Border;
             ti.SetTextureSettings(settings);
+
+            SpriteForgeMobile.Apply(ti, info);
 
             if (info.kind == SFKind.Single) return;
             SliceSheet(ti, info);
@@ -243,6 +274,26 @@ namespace SpriteForge.EditorTools
             }
 
             dp.SetSpriteRects(rects.ToArray());
+            SpriteForgeNormalMaps.Assign(dp, ti.assetPath);
+            // floor furniture: the physics shape is its footprint (the base you bump into in a 3/4 view),
+            // so a PolygonCollider2D or a Tilemap Collider 2D blocks the feet, not the whole picture
+            if (info.kind == SFKind.Atlas && info.doc.sprites != null)
+            {
+                var outlines = dp.GetDataProvider<ISpritePhysicsOutlineDataProvider>();
+                if (outlines != null)
+                    foreach (SFSprite sp in info.doc.sprites)
+                    {
+                        if (sp.footprint == null || sp.footprint.Length != 4) continue;
+                        SpriteRect r = rects.FirstOrDefault(x => x.name == sp.name);
+                        if (r == null) continue;
+                        // outline points are pixels from the centre of the sprite rect, y up
+                        float l = sp.footprint[0] - sp.w / 2f, rt = sp.footprint[0] + sp.footprint[2] - sp.w / 2f;
+                        float top = sp.h / 2f - sp.footprint[1], bot = sp.h / 2f - (sp.footprint[1] + sp.footprint[3]);
+                        outlines.SetOutlines(r.spriteID, new List<Vector2[]>
+                            { new[] { new Vector2(l, bot), new Vector2(l, top), new Vector2(rt, top), new Vector2(rt, bot) } });
+                        outlines.SetTolerance(r.spriteID, 0f);
+                    }
+            }
 #if UNITY_2021_2_OR_NEWER
             var ids = dp.GetDataProvider<ISpriteNameFileIdDataProvider>();
             if (ids != null)
@@ -268,6 +319,7 @@ namespace SpriteForge.EditorTools
 
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
         {
+            SpriteForgeNormalMaps.AfterImport(imported);
             var sheets = new List<string>();
             var ruleSources = new List<string>();
             foreach (string path in imported)
@@ -432,6 +484,140 @@ namespace SpriteForge.EditorTools
     //   <Hold> (bool)      looping holds (Stun, Block): stay while true
     //   Dead (bool)        death from Any State; nothing interrupts it until Dead is false again
     // SpriteForgeCharacter (Runtime/) drives these parameters and receives the clips' gameplay events.
+    // ---------- mobile import settings (unity.compression / unity.max_size in the JSON, or the game style)
+    internal static class SpriteForgeMobile
+    {
+        internal static readonly string[] Platforms = { "Android", "iPhone" };
+
+        internal static int NextPow2(int v) { int p = 32; while (p < v && p < 16384) p <<= 1; return p; }
+
+        // null = leave the platform alone (no override written)
+        internal static TextureImporterFormat? Format(string mode, int side)
+        {
+            switch (mode)
+            {
+                case "auto": return side >= 512 ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.RGBA32;
+                case "astc4": return TextureImporterFormat.ASTC_4x4;
+                case "astc6": return TextureImporterFormat.ASTC_6x6;
+                case "etc2": return TextureImporterFormat.ETC2_RGBA8;
+                case "rgba32": return TextureImporterFormat.RGBA32;
+                default: return null;
+            }
+        }
+
+        internal static void Apply(TextureImporter ti, SFInfo info)
+        {
+            SFMeta m = info.doc.meta;
+            int side = m.size != null ? Math.Max(m.size.w, m.size.h) : 0;
+            // never let Unity's default 2048 cap shrink a big sheet: pixel art can't survive a downscale
+            int fit = side > 0 ? Mathf.Clamp(NextPow2(side), 2048, 16384) : 2048;
+            ti.maxTextureSize = fit;
+            string mode = m.unity != null ? m.unity.compression : null;
+            if (string.IsNullOrEmpty(mode) || mode == "none") return; // keep the user's own platform overrides
+            TextureImporterFormat? fmt = Format(mode, side);
+            if (fmt == null) { Debug.LogWarning($"SpriteForge: unknown unity.compression '{mode}' in {info.jsonPath}"); return; }
+            foreach (string platform in Platforms)
+            {
+                TextureImporterPlatformSettings ps = ti.GetPlatformTextureSettings(platform);
+                ps.overridden = true;
+                ps.maxTextureSize = fit;
+                ps.format = fmt.Value;
+                ps.textureCompression = fmt.Value == TextureImporterFormat.RGBA32
+                    ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
+                ps.compressionQuality = 100;
+                ti.SetPlatformTextureSettings(ps);
+            }
+        }
+
+        internal static string Category(SFInfo info)
+        {
+            SFMeta m = info.doc.meta;
+            string role = m.role ?? "";
+            string kind = m.kind ?? "";
+            // JsonUtility fills missing blocks with empty objects, so test their contents, not null
+            bool ui = m.ui != null && m.ui.reference_resolution != null && m.ui.reference_resolution.Length > 0;
+            if (ui || kind == "ui_kit" || role == "ui" || (m.unity_border_LBRT != null && m.unity_border_LBRT.Length == 4))
+                return "UI";
+            bool vfx = m.vfx != null && (!string.IsNullOrEmpty(m.vfx.blend) || !string.IsNullOrEmpty(m.vfx.layer));
+            if (vfx || role == "vfx") return "VFX";
+            if (info.kind == SFKind.Tileset || kind.EndsWith("_atlas", StringComparison.Ordinal) || role == "background"
+                || (m.background != null && !string.IsNullOrEmpty(m.background.role)))
+                return "Environment";
+            return "Characters";
+        }
+
+        [MenuItem("Tools/SpriteForge/Build Game Sprite Atlases (Characters, Environment, UI, VFX)")]
+        static void BuildGameAtlases()
+        {
+            const string root = "Assets/SpriteForgeAtlases";
+            const int atlasMax = 2048; // the safe size on every phone
+            var groups = new Dictionary<string, List<UnityEngine.Object>>();
+            var modes = new Dictionary<string, string>();
+            int skipped = 0;
+            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D"))
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                if (p.StartsWith(root + "/", StringComparison.Ordinal)) continue;
+                SFInfo info = SpriteForgePostprocessor.Identify(p);
+                if (info == null) continue;
+                SFMeta m = info.doc.meta;
+                bool repeat = m.background != null && m.background.seamless && m.background.role != "prop";
+                int side = m.size != null ? Math.Max(m.size.w, m.size.h) : 0;
+                if (repeat || side > atlasMax) { skipped++; continue; } // scrolling layers and huge sheets stay as they are
+                string cat = Category(info);
+                if (!groups.TryGetValue(cat, out var list)) groups[cat] = list = new List<UnityEngine.Object>();
+                list.Add(AssetDatabase.LoadAssetAtPath<Texture2D>(p));
+                if (m.unity != null && !string.IsNullOrEmpty(m.unity.compression) && !modes.ContainsKey(cat))
+                    modes[cat] = m.unity.compression;
+            }
+            if (groups.Count == 0)
+            {
+                EditorUtility.DisplayDialog("SpriteForge", "No SpriteForge sprites found in the project.", "OK");
+                return;
+            }
+            if (!AssetDatabase.IsValidFolder(root)) AssetDatabase.CreateFolder("Assets", "SpriteForgeAtlases");
+            var made = new List<string>();
+            foreach (var kv in groups)
+            {
+                string path = $"{root}/{kv.Key}.spriteatlas";
+                var atlas = AssetDatabase.LoadAssetAtPath<UnityEngine.U2D.SpriteAtlas>(path);
+                bool fresh = atlas == null;
+                if (fresh) atlas = new UnityEngine.U2D.SpriteAtlas();
+                UnityEditor.U2D.SpriteAtlasExtensions.SetIncludeInBuild(atlas, true);
+                UnityEditor.U2D.SpriteAtlasExtensions.SetPackingSettings(atlas, new UnityEditor.U2D.SpriteAtlasPackingSettings
+                {
+                    enableRotation = false, enableTightPacking = false, padding = 2, blockOffset = 1,
+                });
+                UnityEditor.U2D.SpriteAtlasExtensions.SetTextureSettings(atlas, new UnityEditor.U2D.SpriteAtlasTextureSettings
+                {
+                    filterMode = FilterMode.Point, generateMipMaps = false, sRGB = true, readable = false,
+                });
+                UnityEditor.U2D.SpriteAtlasExtensions.SetPlatformSettings(atlas, new TextureImporterPlatformSettings
+                {
+                    name = "DefaultTexturePlatform", textureCompression = TextureImporterCompression.Uncompressed,
+                    maxTextureSize = atlasMax, format = TextureImporterFormat.Automatic,
+                });
+                modes.TryGetValue(kv.Key, out string mode);
+                TextureImporterFormat? fmt = Format(mode, atlasMax);
+                if (fmt != null)
+                    foreach (string platform in Platforms)
+                        UnityEditor.U2D.SpriteAtlasExtensions.SetPlatformSettings(atlas, new TextureImporterPlatformSettings
+                        {
+                            name = platform, overridden = true, maxTextureSize = atlasMax, format = fmt.Value,
+                            textureCompression = TextureImporterCompression.CompressedHQ, compressionQuality = 100,
+                        });
+                var have = new HashSet<UnityEngine.Object>(UnityEditor.U2D.SpriteAtlasExtensions.GetPackables(atlas));
+                UnityEditor.U2D.SpriteAtlasExtensions.Add(atlas, kv.Value.Where(o => o != null && !have.Contains(o)).ToArray());
+                if (fresh) AssetDatabase.CreateAsset(atlas, path);
+                else EditorUtility.SetDirty(atlas);
+                made.Add($"{kv.Key} ({kv.Value.Count})");
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"SpriteForge: game atlases in {root}: {string.Join(", ", made)}" +
+                      (skipped > 0 ? $"; {skipped} scrolling layer(s) or sheet(s) over {atlasMax}px left unpacked" : ""));
+        }
+    }
+
     internal static class SpriteForgeGameAnimator
     {
         internal static bool Build(AnimatorController ctrl, SFInfo info, Dictionary<string, AnimationClip> clipByTag)
@@ -588,6 +774,7 @@ namespace SpriteForge.EditorTools
                 }
                 else Debug.LogWarning("SpriteForge: SpriteForgeCharacter not found; run install-unity again to copy Runtime/ " +
                                       "(without it the clips' gameplay events have no receiver).");
+                SpriteForgeHitboxPrefab.Add(go, info);
                 PrefabUtility.SaveAsPrefabAsset(go, $"{animDir}/{info.prefix}_Character.prefab");
             }
             finally
@@ -595,6 +782,77 @@ namespace SpriteForge.EditorTools
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
+    }
+
+    // Lit 2D: the normal map becomes the sprites' _NormalMap secondary texture, which URP's Sprite-Lit material
+    // and 2D lights use. The normal map may import after its sheet; then the sheet is imported again once.
+    internal static class SpriteForgeNormalMaps
+    {
+        static readonly HashSet<string> waiting = new HashSet<string>();
+
+        internal static void Assign(ISpriteEditorDataProvider dp, string sheetPath)
+        {
+            string normalPath = sheetPath.Substring(0, sheetPath.Length - 4) + "_normal.png";
+            var secondary = dp.GetDataProvider<ISecondaryTextureDataProvider>();
+            if (secondary == null) return;
+            var keep = (secondary.textures ?? new SecondarySpriteTexture[0]).Where(t => t.name != "_NormalMap").ToList();
+            if (File.Exists(normalPath))
+            {
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+                if (tex == null)
+                {
+                    waiting.Add(sheetPath); // not imported yet: retry after it is
+                    secondary.textures = keep.ToArray();
+                    return;
+                }
+                keep.Add(new SecondarySpriteTexture { name = "_NormalMap", texture = tex });
+            }
+            secondary.textures = keep.ToArray();
+        }
+
+        internal static void AfterImport(string[] imported)
+        {
+            foreach (string p in imported)
+            {
+                string sheet = SpriteForgePostprocessor.NormalMapBase(p);
+                if (sheet == null || !waiting.Remove(sheet)) continue;
+                EditorApplication.delayCall += () => AssetDatabase.ImportAsset(sheet, ImportAssetOptions.ForceUpdate);
+            }
+        }
+    }
+
+    // Hurtbox and hitboxes from the sheet JSON (frames[].hurtbox / hitbox, cell pixels, top-left origin):
+    // a BoxCollider2D that follows the body and SpriteForgeHitboxes, which checks the attack area on the
+    // strike frames and raises onHit once per target per swing.
+    internal static class SpriteForgeHitboxPrefab
+    {
+        internal static void Add(GameObject go, SFInfo info)
+        {
+            SFFrame[] frames = info.doc.frames;
+            if (frames == null || !frames.Any(f => f.hurtbox != null && f.hurtbox.Length == 4)) return;
+            Type t = Type.GetType("SpriteForge.SpriteForgeHitboxes, Assembly-CSharp");
+            if (t == null)
+            {
+                Debug.LogWarning("SpriteForge: SpriteForgeHitboxes not found; run install-unity again to copy Runtime/.");
+                return;
+            }
+            var body = go.AddComponent<BoxCollider2D>();
+            var so = new SerializedObject(go.AddComponent(t));
+            so.FindProperty("body").objectReferenceValue = body;
+            SerializedProperty names = so.FindProperty("frameNames");
+            SerializedProperty hurt = so.FindProperty("hurtboxes");
+            SerializedProperty hit = so.FindProperty("hitboxes");
+            names.arraySize = hurt.arraySize = hit.arraySize = frames.Length;
+            for (int i = 0; i < frames.Length; i++)
+            {
+                names.GetArrayElementAtIndex(i).stringValue = frames[i].filename;
+                hurt.GetArrayElementAtIndex(i).rectValue = ToRect(frames[i].hurtbox);
+                hit.GetArrayElementAtIndex(i).rectValue = ToRect(frames[i].hitbox);
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Rect ToRect(int[] b) => b != null && b.Length == 4 ? new Rect(b[0], b[1], b[2], b[3]) : Rect.zero;
     }
 
     // A ready-to-spawn prefab for each VFX spec: SpriteRenderer (+ additive material), Animator, sorting

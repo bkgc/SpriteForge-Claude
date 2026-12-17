@@ -1259,12 +1259,228 @@ class TestGame(unittest.TestCase):
             evs = json.load(f)["meta"]["events"]
         self.assertIn({"tag": "attack", "frame": 1, "name": "swing_sfx"}, evs)
 
+    def test_hurtbox_and_hitbox(self):
+        _, main = render_example(os.path.join(SKILL, "examples", "kit_knight.json"), os.path.join(self.tmp, "kb"))
+        with open(main[:-4] + ".json", encoding="utf-8") as f:
+            doc = json.load(f)
+        cell = doc["meta"]["cell"]
+        strike = next(e for e in doc["meta"]["events"] if e["name"] == "strike")
+        tag = next(t for t in doc["meta"]["frameTags"] if t["name"] == "attack")
+        hit_frames = [i - tag["from"] for i in range(tag["from"], tag["to"] + 1) if "hitbox" in doc["frames"][i]]
+        self.assertIn(strike["frame"], hit_frames)
+        self.assertNotIn(0, hit_frames)
+        for fr in doc["frames"]:
+            x, y, w, h = fr["hurtbox"]
+            self.assertTrue(w > 0 and h > 0 and x + w <= cell["w"] and y + h <= cell["h"])
+        f = doc["frames"][tag["from"] + strike["frame"]]
+        hx, hy, hw, hh = f["hitbox"]
+        bx, by, bw, bh = f["hurtbox"]
+        self.assertGreater(hx + hw, bx + bw)  # the attack reaches past the body, facing right
+
+    def test_hitbox_fallback_ahead(self):
+        from PIL import Image as I
+        img = I.new("RGBA", (32, 32))
+        for y in range(8, 28):
+            for x in range(10, 20):
+                img.putpixel((x, y), (200, 100, 50, 255))
+        body = self.g.hurtbox(img)
+        self.assertEqual(body, [10, 8, 10, 20])
+        hx, hy, hw, hh = self.g.hitbox(img, body, (1.0, 0.0))
+        self.assertGreaterEqual(hx, 20)
+        hx, hy, hw, hh = self.g.hitbox(img, body, (-1.0, 0.0))
+        self.assertLessEqual(hx + hw, 10)
+
+    def test_interior_footprints(self):
+        res, _ = render_example(os.path.join(SKILL, "examples", "interior_home.json"), os.path.join(self.tmp, "in"))
+        path = next(p for p in res["atlas"] if p.endswith("_16_atlas.png"))
+        with open(path[:-4] + ".json", encoding="utf-8") as f:
+            sprites = json.load(f)["sprites"]
+        fps = {s["name"].split("_prop_")[-1]: s for s in sprites if "footprint" in s}
+        self.assertIn("bed", fps)
+        self.assertNotIn("rug", fps)
+        self.assertFalse(any("window" in n or "painting" in n for n in fps))
+        s = fps["bed"]
+        x, y, w, h = s["footprint"]
+        self.assertTrue(0 < h < s["h"] / 2 and x + w <= s["w"])
+
     def test_ui_and_vfx_have_no_animator(self):
         for ex in ("ui_button.json", "vfx_explosion.json"):
             _, main = render_example(os.path.join(SKILL, "examples", ex), os.path.join(self.tmp, ex))
             with open(main[:-4] + ".json", encoding="utf-8") as f:
                 meta = json.load(f)["meta"]
             self.assertNotIn("animator", meta, ex)
+
+
+class TestStyle(unittest.TestCase):
+    """game_style.json: shared palette, PPU, sizes and colour budget, style lint and the folder audit."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.style = {"name": "g", "palette": "sweetie16", "unity": {"ppu": 16}, "max_colors": 6,
+                      "sizes": {"enemy": [16, 16]}}
+        with open(os.path.join(self.tmp, "game_style.json"), "w", encoding="utf-8") as f:
+            json.dump(self.style, f)
+        os.makedirs(os.path.join(self.tmp, "art"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def write(self, sp, name="s"):
+        p = os.path.join(self.tmp, "art", name + ".json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(sp, f)
+        return p
+
+    def test_found_and_merged(self):
+        p = self.write(spec(role="enemy"))
+        s = sf.load_spec(p)
+        self.assertEqual(s["unity"]["ppu"], 16)
+        self.assertEqual(s["palette"], "sweetie16")
+        s2 = sf.load_spec(self.write(spec(unity={"ppu": 32}, style=False), "b"))
+        self.assertNotIn("_style", s2)
+        s3 = sf.load_spec(self.write(spec(unity={"ppu": 32}), "c"))
+        self.assertEqual(s3["unity"]["ppu"], 32)  # the spec wins
+
+    def test_lint_size_and_meta(self):
+        p = self.write(spec(role="enemy"))
+        res = sf.render(p, os.path.join(self.tmp, "out"))
+        self.assertTrue(any("enemy sprites are 16x16" in w for w in res["lint"]), res["lint"])
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            meta = json.load(f)["meta"]
+        self.assertEqual((meta["style"], meta["role"]), ("g", "enemy"))
+
+    def test_unknown_key(self):
+        with open(os.path.join(self.tmp, "game_style.json"), "w", encoding="utf-8") as f:
+            json.dump({"pallete": "x"}, f)
+        with self.assertRaises(sf.SpecError):
+            sf.load_spec(self.write(spec()))
+
+    def test_audit(self):
+        sf.render(self.write(spec(role="enemy")), os.path.join(self.tmp, "out", "a"))
+        sf.render(self.write(spec(unity={"ppu": 32}, palette={"$base": "sweetie16", "9": "#123456"}), "b"),
+                  os.path.join(self.tmp, "out", "b"))
+        report, n = sf.audit(os.path.join(self.tmp, "out"), os.path.join(self.tmp, "game_style.json"))
+        text = "\n".join(report)
+        self.assertIn("mixed pixel sizes", text)
+        self.assertIn("32 pixels per unit, the game uses 16", text)
+        self.assertIn("outside the game palette", text)
+        self.assertIn("enemy cells are 8x8", text)
+        self.assertGreaterEqual(n, 4)
+
+
+class TestMobile(unittest.TestCase):
+    """unity.max_size wraps long animations, the mobile lint, and the keys reaching generator JSONs."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_spec(self, sp, name="m"):
+        p = os.path.join(self.tmp, name + ".json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(dict(sp, style=False), f)
+        res = sf.render(p, os.path.join(self.tmp, name + "_out"))
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            return res, json.load(f)
+
+    def test_wrap_rows(self):
+        res, doc = self.run_spec(spec(animations={"walk": {"frames": 10, "fps": 8}, "idle": {"frames": 2, "fps": 4}},
+                                      unity={"ppu": 8, "max_size": 32}))
+        meta = doc["meta"]
+        self.assertEqual(meta["size"], {"w": 32, "h": 32})  # 3 rows of walk + 1 of idle, 4 cells a row
+        walk, idle = meta["frameTags"]
+        self.assertEqual((walk["row"], walk["rows"], idle["row"]), (0, 3, 3))
+        self.assertNotIn("rows", idle)
+        rects = {(f["frame"]["x"], f["frame"]["y"]) for f in doc["frames"]}
+        self.assertEqual(len(rects), 12)
+        self.assertEqual(doc["frames"][9]["frame"], {"x": 8, "y": 16, "w": 8, "h": 8})
+        self.assertEqual(meta["unity"]["max_size"], 32)
+        with Image.open(res["sheet"]) as im:
+            self.assertEqual(im.size, (32, 32))
+
+    def test_lint(self):
+        big = spec(size=[64, 64], scale=4, animations={"run": {"frames": 10, "fps": 8}}, unity={"ppu": 64})
+        big["parts"][0]["shapes"][0]["box"] = [10, 10, 50, 50]
+        warns = sf.lint_mobile(big,
+                               {"run": [None] * 10}, 64, 64)
+        self.assertTrue(any("mobile limit" in w and "unity.max_size" in w for w in warns), warns)
+        ok = dict(big, unity={"ppu": 64, "max_size": 1024})
+        self.assertFalse(any("mobile limit" in w for w in sf.lint_mobile(ok, {"run": [None] * 10}, 64, 64)))
+        bad = dict(big, unity={"compression": "dxt", "max_size": 1000})
+        warns = sf.lint_mobile(bad, {}, 64, 64)
+        self.assertTrue(any("compression 'dxt'" in w for w in warns), warns)
+        self.assertTrue(any("power of two" in w for w in warns), warns)
+
+    def test_generator_json_gets_keys(self):
+        with open(os.path.join(SKILL, "examples", "tileset_grass.json"), encoding="utf-8") as f:
+            sp = json.load(f)
+        sp["unity"] = dict(sp.get("unity") or {}, compression="auto")
+        p = os.path.join(self.tmp, "grass.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(dict(sp, style=False), f)
+        out = os.path.join(self.tmp, "grass_out")
+        sf.render(p, out)
+        metas = []
+        for fn in os.listdir(out):
+            if fn.endswith(".json"):
+                with open(os.path.join(out, fn), encoding="utf-8") as f:
+                    metas.append(json.load(f).get("meta", {}))
+        ours = [m for m in metas if m.get("app") == "SpriteForge"]
+        self.assertTrue(ours)
+        for m in ours:
+            self.assertEqual(m["unity"]["compression"], "auto")
+
+
+class TestNormals(unittest.TestCase):
+    """Normal maps for URP 2D lights."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfgame
+        cls.g = sfgame
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_dome_points_outwards(self):
+        img = Image.new("RGBA", (16, 16))
+        for y in range(2, 14):
+            for x in range(2, 14):
+                img.putpixel((x, y), (120, 120, 120, 255))
+        n = self.g.normal_map(img)
+        self.assertGreater(n.getpixel((13, 8))[0], 150)   # right edge leans right
+        self.assertLess(n.getpixel((2, 8))[0], 106)       # left edge leans left
+        self.assertGreater(n.getpixel((8, 2))[1], 150)    # top edge leans up (green up)
+        self.assertEqual(n.getpixel((0, 0))[3], 0)        # transparent outside
+        c = n.getpixel((8, 8))
+        self.assertTrue(abs(c[0] - 128) <= 2 and abs(c[1] - 128) <= 2 and c[2] > 250)
+
+    def test_tiles_are_seamless(self):
+        img = Image.new("RGBA", (16, 16), (100, 100, 100, 255))
+        n = self.g.normal_map(img, open_border=True)
+        self.assertEqual({n.getpixel((x, y))[:3] for x in range(16) for y in range(16)}, {(128, 128, 255)})
+
+    def test_sheet_and_flag(self):
+        out = os.path.join(self.tmp, "k")
+        res = sf.render(os.path.join(SKILL, "examples", "kit_knight.json"), out, normals=True)
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            meta = json.load(f)["meta"]
+        npng = os.path.join(out, meta["normal_map"])
+        with Image.open(npng) as a, Image.open(res["sheet"]) as b:
+            self.assertEqual(a.size, b.size)
+        self.assertFalse(any(fn.endswith("_normal.png") and ("flash" in fn or "silhouette" in fn)
+                             for fn in os.listdir(out)))
+        sf.render(os.path.join(SKILL, "examples", "slime.json"), os.path.join(self.tmp, "s"))
+        self.assertFalse(any(fn.endswith("_normal.png") for fn in os.listdir(os.path.join(self.tmp, "s"))))
+
+    def test_bad_options(self):
+        with self.assertRaises(sf.SpecError):
+            sf.normal_opts({"normal_map": {"bevel": 20}})
+        self.assertEqual(sf.normal_opts({"normal_map": True}), {})
 
 
 class TestGolden(unittest.TestCase):

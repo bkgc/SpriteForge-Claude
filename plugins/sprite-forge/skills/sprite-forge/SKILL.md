@@ -328,11 +328,17 @@ A part can start from a picture: `"image": {"path": "ref.png", "size": [24, 24],
 
 All cells in `<name>_sheet.png` are the same size (`meta.cell` in the JSON): one row per animation, in spec order; `frameTags` lists each animation's frames and fps.
 
+**Lit 2D**: when the game uses URP 2D lights (torches, spells, day and night), render with `--normals` or set `"normal_map": true` (in the game style for every asset); the importer wires the normal maps to the sprites.
+
+**Mobile**: for phone games put `"compression": "auto"` and `"max_size": 2048` in the game style's `unity` block (or a spec's); lint flags sheets over 2048 px. Tell the user about *Tools → SpriteForge → Build Game Sprite Atlases* once the art is in Unity.
+
+**Game style**: for a game with several assets, write one `game_style.json` at the root of its art folder (palette, `unity.ppu`, outline, `max_colors`, `sizes` per role) before drawing, give each spec a `"role"`, and run `python "<skill dir>/scripts/spriteforge.py" audit "<art folder>"` after a batch to catch mixed pixel sizes, wrong sizes and off-palette colours. See `references/spec-format.md` (Game style).
+
 **Unity (automatic)**: set `"unity": {"ppu": <game PPU>, "pivot": [0.5, 0.06]}` in the spec (pivot at the feet for characters), then install the importer once per project:
 ```
 python "<skill dir>/scripts/spriteforge.py" install-unity "<UnityProject>"
 ```
-It needs the *2D Sprite* package. From then on, copying the output folder into `Assets/` imports everything: Point filter, no compression, slicing with stable sprite IDs, 9-slice borders, pivot/PPU, one AnimationClip per animation (fps, loop) in `<name>_Animations/` plus an Animator Controller, and the 47 tileset sprites. Character sheets (an `idle` or `stand` plus other actions) get a game-ready Animator (`Speed` for idle/walk/run, `DirX`/`DirY` facing, a trigger per action, `Dead`), AnimationEvents for `strike`/`spawn`/`hit`/`ground` (move or add them with the spec's `"events"` block) and `<name>_Character.prefab` with `SpriteForgeCharacter` (`Move`, `Play("attack")`, `SetHold`, `Die`, `onEvent`). Name animations `idle`, `walk`, `run`, `attack`, `hurt`, `death`, with `_down`/`_up`/`_left`/`_right` for directions, so this works out of the box. Menu *Tools → SpriteForge → Reimport SpriteForge Assets* re-runs it.
+It needs the *2D Sprite* package. From then on, copying the output folder into `Assets/` imports everything: Point filter, no compression, slicing with stable sprite IDs, 9-slice borders, pivot/PPU, one AnimationClip per animation (fps, loop) in `<name>_Animations/` plus an Animator Controller, and the 47 tileset sprites. Character sheets (an `idle` or `stand` plus other actions) get a game-ready Animator (`Speed` for idle/walk/run, `DirX`/`DirY` facing, a trigger per action, `Dead`), AnimationEvents for `strike`/`spawn`/`hit`/`ground` (move or add them with the spec's `"events"` block) and `<name>_Character.prefab` with `SpriteForgeCharacter` (`Move`, `Play("attack")`, `SetHold`, `Die`, `onEvent`). Name animations `idle`, `walk`, `run`, `attack`, `hurt`, `death`, with `_down`/`_up`/`_left`/`_right` for directions, so this works out of the box. Each frame also carries a `hurtbox` and attack frames a `hitbox`; the prefab gets a `BoxCollider2D` that follows the body and `SpriteForgeHitboxes` (`onHit` once per target per swing). Interior floor props get a `footprint` physics shape. Menu *Tools → SpriteForge → Reimport SpriteForge Assets* re-runs it.
 
 **Unity (manual)**: Texture Type *Sprite (2D and UI)*, Sprite Mode *Multiple*, Filter Mode *Point*, Compression *None*; Sprite Editor → Slice → *Grid By Cell Size* = `meta.cell`.
 

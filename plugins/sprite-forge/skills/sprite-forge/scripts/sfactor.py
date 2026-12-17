@@ -1866,7 +1866,7 @@ def render_actor_sheets(A, out_dir, helpers, zoom):
                       "actions": {a["name"]: {"frames": a["frames"], "loop": a["loop"], "motion": a["motion"],
                                               "label": a["label"]} for a in A["actions"]},
                       "events": events, "shadow": A["shadow"]},
-            "unity": {"ppu": 16, "pivot": [0.5, round((H - A["gy"] - 0.5) / H, 4)]}}
+            "unity": {"ppu": helpers.get("ppu") or 16, "pivot": [0.5, round((H - A["gy"] - 0.5) / H, 4)]}}
     if A["kind"] == "animal":
         meta["actor"]["species"] = A["species"]
     write_sheet = helpers["write_sheet"]
@@ -1893,7 +1893,7 @@ def render_actor_sheets(A, out_dir, helpers, zoom):
                                              {"fly": {"frames": 4, "fps": 12, "loop": True},
                                               "impact": {"frames": 4, "fps": 14, "loop": False}},
                                              out_dir, 16, 16, {"element": A["element"],
-                                                               "unity": {"ppu": 16, "pivot": [0.5, 0.5]}})
+                                                               "unity": {"ppu": helpers.get("ppu") or 16, "pivot": [0.5, 0.5]}})
     if A["portrait"] and A["kind"] == "humanoid":
         p = os.path.join(out_dir, f"{name}_portrait.png")
         portrait(A).save(p)

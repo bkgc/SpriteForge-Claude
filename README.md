@@ -203,6 +203,17 @@ Output for a sprite named `button`:
 | `button_preview.png` | zoomed contact sheet (+ 9-slice stretch test) |
 | `frames/` | one PNG per frame, with `--frames` |
 
+### One style for the whole game
+
+Put a `game_style.json` at the root of your art folder and every spec below it (up to three folders down) uses it: the palette, Pixels Per Unit, outline, scale, colour budget and the cell size per role (`"role": "enemy"` in a spec, or the character block's role).
+
+```json
+{"name": "finger-god", "palette": "sweetie16", "unity": {"ppu": 16, "pivot": [0.5, 0.1]}, "outline": "0",
+ "max_colors": 12, "sizes": {"player": [32, 32], "enemy": [32, 32], "prop": [16, 16]}}
+```
+
+Values in a spec still win; `"style": "path/to/style.json"` picks another file and `"style": false` opts out. Render lint then warns when a sprite breaks the game's rules, and `spriteforge.py audit <folder>` checks a whole folder at once: mixed pixel sizes between files (mixels), PPU and cell sizes that differ from the style, and colours outside the game palette (`--strict` exits with status 1 for CI).
+
 ### Using the results in Unity
 
 Install the importer once per project (it needs the *2D Sprite* package, included in the 2D templates):
@@ -216,6 +227,9 @@ or copy [`SpriteForgeImporter.cs`](plugins/sprite-forge/skills/sprite-forge/unit
 - `<name>_sheet.png` is sliced into sprites (stable IDs, so references survive re-renders), with Point filter, no compression, pivot and Pixels Per Unit from the spec's `"unity"` block.
 - Each animation becomes an AnimationClip (fps, loop) in `<name>_Animations/`, plus an Animator Controller with one state per clip.
 - **Characters are ready to play**: sheets with `idle` (or `stand`) and other actions get a game Animator instead: `Speed` moves idle → walk → run, `DirX`/`DirY` pick the facing (one 2D blend tree per action on top-down and isometric sheets), each one-shot action (`Attack`, `Cast`, `Hurt`, `Jump`…) is a trigger from Any State that returns to idle, looping holds (`Stun`, `Block`) are bools, and `Dead` plays the death. Gameplay events land on their exact frame as AnimationEvents: `strike` where the attack reaches furthest, `spawn` where a projectile leaves, `hit` when hurt starts, `ground` on the last death frame, `takeoff` on jumps, plus your own from the spec's `"events"`. `<name>_Character.prefab` puts it together with `SpriteForgeCharacter`: `Move(velocity, maxSpeed)`, `Play("attack")`, `SetHold("stun", true)`, `Die()` and `onEvent` for the events.
+- **Normal maps for 2D lights**: `render --normals` (or `"normal_map": true` in a spec or the game style) also writes `<name>_sheet_normal.png` and `<name>_atlas_normal.png`, one normal per art pixel with a soft bevel from the silhouette and relief from the shading; floors and walls stay seamless. The importer sets them as the sprites' `_NormalMap` secondary texture, so URP 2D lights (torches, spells, day and night) light the art in 3D.
+- **Mobile ready**: `"unity": {"compression": "auto", "max_size": 2048}` (or the same in the game style) sets ASTC on Android and iOS and wraps long animations onto more rows so no sheet passes the phone limit; big sheets are never shrunk by Unity's default cap. *Tools → SpriteForge → Build Game Sprite Atlases* packs the whole game into Characters, Environment, UI and VFX atlases.
+- **Hurtboxes and hitboxes**: every character frame carries a `hurtbox` (the body, steady during attacks) and attack frames a `hitbox` (what reaches past the body, or an area just ahead of it). The prefab gets a `BoxCollider2D` that follows the body and `SpriteForgeHitboxes`, which checks the attack area on those frames and calls `onHit` once per target per swing. Floor furniture in interior atlases gets its footprint as the physics shape, so a collider blocks the base and not the whole picture.
 - UI state PNGs get their 9-slice border and Full Rect mesh: set the `Image` to *Sliced* and use *Sprite Swap* on the Button.
 - Tilesets are sliced into 47 named tiles (`<name>_tile_<index>_m<mask>`).
 - Kit atlases (`<name>_<size>_atlas.png`) are sliced into named sprites with their own pivots and 9-slice borders; with *2D Tilemap Extras* installed, floors, walls, borders and terrain sets also get **Rule Tiles**.
@@ -292,6 +306,10 @@ Con una sola especificación también arma kits completos:
 - **Kit de interfaz**: botones con estados, interruptores, barras, marcos 9-slice, insignias y cargadores.
 - **Efectos mágicos**: cada hechizo en nueve elementos, con inicio, bucle y final encadenados en Unity.
 - **Personajes listos para jugar en Unity**: un Animator con quieto, caminar y correr por velocidad, direcciones, ataques y daño desde cualquier estado y muerte, eventos de golpe en el cuadro exacto (`strike`, `spawn`, `hit`, `ground`) y un prefab con `SpriteForgeCharacter` para moverlo y atacar con una línea.
+- **Un estilo para todo el juego**: un `game_style.json` con paleta, PPU, contorno, límite de colores y tamaño por rol que todos los sprites usan, y `spriteforge.py audit <carpeta>` para revisar que todo el juego sea coherente.
+- **Normal maps para luces 2D**: con `--normals` cada hoja y atlas trae su normal map y Unity lo asigna solo, para que antorchas y hechizos iluminen los sprites con volumen.
+- **Listo para móvil**: `compression` y `max_size` en `unity` (o en el estilo del juego) ponen ASTC en Android e iOS y parten las animaciones largas en más filas; un menú arma los atlas del juego (personajes, escenario, UI y VFX).
+- **Hitboxes y colliders**: cada cuadro trae la caja del cuerpo y los cuadros de ataque la caja del golpe; el prefab las usa para detectar impactos (`onHit`), y los muebles traen su base como forma física.
 
 Dos reglas guían cada escenario: se arma por piezas, cada una con su propio detalle, y donde tiene sentido se anima para que se sienta vivo. Instálalo con `/plugin marketplace add bkgc/SpriteForge-Claude` y `/plugin install sprite-forge@sprite-forge-marketplace`, y pídele a Claude lo que necesites, por ejemplo: *"un slime de 32px con animación idle y salto"*.
 

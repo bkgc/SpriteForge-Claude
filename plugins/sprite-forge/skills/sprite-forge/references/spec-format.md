@@ -148,6 +148,10 @@ Character sheets (any sheet with an `idle` or `stand` animation plus other actio
 
 Animation names decide the Animator role: `idle`, `walk`, `run` (and `stand`, `move`, `sprint`) are locomotion driven by `Speed`; a direction suffix (`_down`, `_up`, `_left`, `_right`, `_side`, diagonals, `N`/`S`/`E`/`W`) groups clips into one state per action; looping actions become bools (`Stun`, `Block`); non-looping ones become triggers (`Attack`, `HeavyAttack`); and `death` / `die` becomes the `Dead` bool.
 
+### Hurtboxes, hitboxes and footprints
+
+Every frame of a character sheet gets `hurtbox: [x, y, w, h]` (cell pixels, top-left origin): the body without thin parts such as weapons, ears or smears. It stays the body of the animation's first frame during attacks and follows each frame in locomotion, jumps and deaths. Frames from each `strike` event (and the next one) get `hitbox`: the opaque pixels past the body's front edge, or an area half the body's size just ahead of it. Floor props in interior atlases get `footprint`, the bottom band of the sprite, which the Unity importer turns into the physics shape.
+
 ## Variants: recolours and effects
 
 - `"recolors": {"<name>": {"<palette key>": "<key or #hex>", ...}}` → `<sprite>_<name>_sheet.png/.json` (+ state PNGs). Exact colour swap of the rendered frames, so it also affects shading that used those colours.
@@ -389,13 +393,30 @@ Tilesets: `"tileset": {"tile": 16, "variants": 3}` renders every blob tile 3 tim
 
 `"margin"` adds transparent room around the design canvas: an int, or `[left, top, right, bottom]`. Part coordinates and pivots stay in canvas coordinates, and the output cell is `(size + margin) × scale` (max 256). Parts are still drawn inside the canvas and only moving or rotating content uses the margin. Not available with `nine_slice` or tilesets.
 
+## Normal maps
+
+`"normal_map": true` (or `{"bevel": 3, "relief": 0.35, "strength": 1.6}`; also in the game style, or `render --normals`) writes `<name>_sheet_normal.png` next to each sheet and `<name>_atlas_normal.png` next to interior and scenery atlases. Height comes from the distance to the silhouette edge (`bevel`, 1-8 px) mixed with the colour's brightness (`relief`), then Sobel slopes (`strength`); one normal per art pixel, so `scale` keeps the grid. Repeating floor, wall and ground pieces get no bevel on their border, so tiles stay seamless. Flash, silhouette and shadow sheets get none. The Unity importer imports them as normal maps (Point, no compression) and sets them as the sheet's `_NormalMap` secondary texture for URP 2D lights.
+
+## Game style (`game_style.json`)
+
+A style file shared by every asset of a game. It is picked up automatically from the spec's folder or up to three folders above; `"style": "<path>"` names one, `"style": false` ignores it. Keys: `name`, `palette` (used by plain specs that set none; whole-sheet generators keep the forge palette), `unity` (merged under the spec's `unity`; its `ppu` also applies to actors and to `magic` when they set none), `outline`, `scale`, `drop_shadow`, `margin`, `max_colors` (the character colour budget), `sizes` (role → `[w, h]`), `light` and `notes` (free text for the art direction). Spec values always win.
+
+`"role"` (top level, or `character.role`) names what a sprite is for (`player`, `enemy`, `npc`, `prop`, `icon`...). It goes into the sheet JSON (`meta.role`) with `meta.style`. Lint warns when the cell size differs from `sizes[role]`, when colours exceed `max_colors`, or when a spec with its own palette uses colours outside the style palette. `spriteforge.py audit <folder> [--style file] [--strict]` checks every SpriteForge JSON in a folder: one pixel size for the whole world (PPU divided by `scale`, UI excluded), PPU and cell size against the style, and palette conformity of each base sheet.
+
 ## Unity
 
 `"unity": {"ppu": 16, "pivot": [0.5, 0.06]}` → `meta.unity`. `ppu` is in design pixels (use your tile size for every sprite of the game) and is multiplied by `scale` in the JSON. `pivot` is 0–1 of the cell (margin included), with a bottom-left origin, and goes between the feet for characters. The importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses both. Without them: PPU 100, pivot at the centre.
 
+Mobile keys (also in the game style, where they reach every generator's JSON too):
+
+- `"compression"`: `"none"` (default: uncompressed, your own platform overrides are left alone), `"auto"` (ASTC 4x4 for textures of 512 px or more, RGBA32 below), `"astc4"`, `"astc6"`, `"etc2"` or `"rgba32"`. The importer writes the Android and iOS overrides.
+- `"max_size"`: a power of two (e.g. `1024`, `2048`). Long animations wrap onto more rows so no side of the sheet passes it; the tag keeps its first `row` and gets `"rows"`, and each frame keeps its own rect. Lint warns when a sheet passes 2048 px on a side without it.
+
+The importer always sets the texture's max size to the next power of two of the sheet (2048 at least), so Unity never shrinks a big sheet. *Tools → SpriteForge → Build Game Sprite Atlases* packs every SpriteForge texture into `Assets/SpriteForgeAtlases/Characters`, `Environment`, `UI` and `VFX.spriteatlas` (Point, padding 2, no rotation, 2048 max, the group's compression on Android and iOS); scrolling background layers and sheets over 2048 px stay unpacked. Running it again adds new sprites to the same atlases.
+
 ## Lint
 
-`render` adds a `lint` list to its output, and `spriteforge.py lint <spec...>` prints it. It covers more than 16 colours, pure black or white, art touching the left/right/top edge, pixel mass changing between frames, feet leaving the ground row in idle/walk/run, the pivot sitting away from the feet, uniform timing in attack/jump animations, isolated pixels, L-corner doubles on the outline, dithering on small sprites, and a missing `unity` block. Warnings are hints: fix them or say why the case is intentional.
+`render` adds a `lint` list to its output, and `spriteforge.py lint <spec...>` prints it. It covers more than 16 colours, pure black or white, art touching the left/right/top edge, pixel mass changing between frames, feet leaving the ground row in idle/walk/run, the pivot sitting away from the feet, uniform timing in attack/jump animations, isolated pixels, L-corner doubles on the outline, dithering on small sprites, a missing `unity` block, and sheets over the 2048 px mobile limit or bad `compression` / `max_size` values. Warnings are hints: fix them or say why the case is intentional.
 
 ## UI states
 
