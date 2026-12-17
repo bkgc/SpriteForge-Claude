@@ -203,6 +203,17 @@ Output for a sprite named `button`:
 | `button_preview.png` | zoomed contact sheet (+ 9-slice stretch test) |
 | `frames/` | one PNG per frame, with `--frames` |
 
+### One style for the whole game
+
+Put a `game_style.json` at the root of your art folder and every spec below it (up to three folders down) uses it: the palette, Pixels Per Unit, outline, scale, colour budget and the cell size per role (`"role": "enemy"` in a spec, or the character block's role).
+
+```json
+{"name": "finger-god", "palette": "sweetie16", "unity": {"ppu": 16, "pivot": [0.5, 0.1]}, "outline": "0",
+ "max_colors": 12, "sizes": {"player": [32, 32], "enemy": [32, 32], "prop": [16, 16]}}
+```
+
+Values in a spec still win; `"style": "path/to/style.json"` picks another file and `"style": false` opts out. Render lint then warns when a sprite breaks the game's rules, and `spriteforge.py audit <folder>` checks a whole folder at once: mixed pixel sizes between files (mixels), PPU and cell sizes that differ from the style, and colours outside the game palette (`--strict` exits with status 1 for CI).
+
 ### Using the results in Unity
 
 Install the importer once per project (it needs the *2D Sprite* package, included in the 2D templates):
@@ -293,6 +304,7 @@ Con una sola especificación también arma kits completos:
 - **Kit de interfaz**: botones con estados, interruptores, barras, marcos 9-slice, insignias y cargadores.
 - **Efectos mágicos**: cada hechizo en nueve elementos, con inicio, bucle y final encadenados en Unity.
 - **Personajes listos para jugar en Unity**: un Animator con quieto, caminar y correr por velocidad, direcciones, ataques y daño desde cualquier estado y muerte, eventos de golpe en el cuadro exacto (`strike`, `spawn`, `hit`, `ground`) y un prefab con `SpriteForgeCharacter` para moverlo y atacar con una línea.
+- **Un estilo para todo el juego**: un `game_style.json` con paleta, PPU, contorno, límite de colores y tamaño por rol que todos los sprites usan, y `spriteforge.py audit <carpeta>` para revisar que todo el juego sea coherente.
 - **Hitboxes y colliders**: cada cuadro trae la caja del cuerpo y los cuadros de ataque la caja del golpe; el prefab las usa para detectar impactos (`onHit`), y los muebles traen su base como forma física.
 
 Dos reglas guían cada escenario: se arma por piezas, cada una con su propio detalle, y donde tiene sentido se anima para que se sienta vivo. Instálalo con `/plugin marketplace add bkgc/SpriteForge-Claude` y `/plugin install sprite-forge@sprite-forge-marketplace`, y pídele a Claude lo que necesites, por ejemplo: *"un slime de 32px con animación idle y salto"*.
