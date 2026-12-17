@@ -215,6 +215,7 @@ or copy [`SpriteForgeImporter.cs`](plugins/sprite-forge/skills/sprite-forge/unit
 
 - `<name>_sheet.png` is sliced into sprites (stable IDs, so references survive re-renders), with Point filter, no compression, pivot and Pixels Per Unit from the spec's `"unity"` block.
 - Each animation becomes an AnimationClip (fps, loop) in `<name>_Animations/`, plus an Animator Controller with one state per clip.
+- **Characters are ready to play**: sheets with `idle` (or `stand`) and other actions get a game Animator instead: `Speed` moves idle → walk → run, `DirX`/`DirY` pick the facing (one 2D blend tree per action on top-down and isometric sheets), each one-shot action (`Attack`, `Cast`, `Hurt`, `Jump`…) is a trigger from Any State that returns to idle, looping holds (`Stun`, `Block`) are bools, and `Dead` plays the death. Gameplay events land on their exact frame as AnimationEvents: `strike` where the attack reaches furthest, `spawn` where a projectile leaves, `hit` when hurt starts, `ground` on the last death frame, `takeoff` on jumps, plus your own from the spec's `"events"`. `<name>_Character.prefab` puts it together with `SpriteForgeCharacter`: `Move(velocity, maxSpeed)`, `Play("attack")`, `SetHold("stun", true)`, `Die()` and `onEvent` for the events.
 - UI state PNGs get their 9-slice border and Full Rect mesh: set the `Image` to *Sliced* and use *Sprite Swap* on the Button.
 - Tilesets are sliced into 47 named tiles (`<name>_tile_<index>_m<mask>`).
 - Kit atlases (`<name>_<size>_atlas.png`) are sliced into named sprites with their own pivots and 9-slice borders; with *2D Tilemap Extras* installed, floors, walls, borders and terrain sets also get **Rule Tiles**.
@@ -290,6 +291,7 @@ Con una sola especificación también arma kits completos:
 - **Personajes**: humanoides de vista lateral o de 4 y 8 direcciones, enemigos (hongo) y siete animales, con sombras, destello de daño y retratos.
 - **Kit de interfaz**: botones con estados, interruptores, barras, marcos 9-slice, insignias y cargadores.
 - **Efectos mágicos**: cada hechizo en nueve elementos, con inicio, bucle y final encadenados en Unity.
+- **Personajes listos para jugar en Unity**: un Animator con quieto, caminar y correr por velocidad, direcciones, ataques y daño desde cualquier estado y muerte, eventos de golpe en el cuadro exacto (`strike`, `spawn`, `hit`, `ground`) y un prefab con `SpriteForgeCharacter` para moverlo y atacar con una línea.
 
 Dos reglas guían cada escenario: se arma por piezas, cada una con su propio detalle, y donde tiene sentido se anima para que se sienta vivo. Instálalo con `/plugin marketplace add bkgc/SpriteForge-Claude` y `/plugin install sprite-forge@sprite-forge-marketplace`, y pídele a Claude lo que necesites, por ejemplo: *"un slime de 32px con animación idle y salto"*.
 

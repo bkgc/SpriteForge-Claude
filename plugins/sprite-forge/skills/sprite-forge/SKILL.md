@@ -332,7 +332,7 @@ All cells in `<name>_sheet.png` are the same size (`meta.cell` in the JSON): one
 ```
 python "<skill dir>/scripts/spriteforge.py" install-unity "<UnityProject>"
 ```
-It needs the *2D Sprite* package. From then on, copying the output folder into `Assets/` imports everything: Point filter, no compression, slicing with stable sprite IDs, 9-slice borders, pivot/PPU, one AnimationClip per animation (fps, loop) in `<name>_Animations/` plus an Animator Controller, and the 47 tileset sprites. Menu *Tools → SpriteForge → Reimport SpriteForge Assets* re-runs it.
+It needs the *2D Sprite* package. From then on, copying the output folder into `Assets/` imports everything: Point filter, no compression, slicing with stable sprite IDs, 9-slice borders, pivot/PPU, one AnimationClip per animation (fps, loop) in `<name>_Animations/` plus an Animator Controller, and the 47 tileset sprites. Character sheets (an `idle` or `stand` plus other actions) get a game-ready Animator (`Speed` for idle/walk/run, `DirX`/`DirY` facing, a trigger per action, `Dead`), AnimationEvents for `strike`/`spawn`/`hit`/`ground` (move or add them with the spec's `"events"` block) and `<name>_Character.prefab` with `SpriteForgeCharacter` (`Move`, `Play("attack")`, `SetHold`, `Die`, `onEvent`). Name animations `idle`, `walk`, `run`, `attack`, `hurt`, `death`, with `_down`/`_up`/`_left`/`_right` for directions, so this works out of the box. Menu *Tools → SpriteForge → Reimport SpriteForge Assets* re-runs it.
 
 **Unity (manual)**: Texture Type *Sprite (2D and UI)*, Sprite Mode *Multiple*, Filter Mode *Point*, Compression *None*; Sprite Editor → Slice → *Grid By Cell Size* = `meta.cell`.
 

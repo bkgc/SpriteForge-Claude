@@ -1186,6 +1186,87 @@ class TestMagic(unittest.TestCase):
         self.assertFalse(res["gifs"])
 
 
+class TestGame(unittest.TestCase):
+    """Game pipeline metadata: Animator layout (meta.animator) and gameplay events (meta.events)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import sfgame
+        cls.g = sfgame
+        cls.tmp = tempfile.mkdtemp()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def tags(self, *names):
+        return [{"name": n, "from": 0, "to": 3, "loop": not any(w in n for w in ("attack", "hurt", "death", "jump"))}
+                for n in names]
+
+    def test_split_dir(self):
+        self.assertEqual(self.g.split_dir("walk_DownRight"), ("walk", "downright"))
+        self.assertEqual(self.g.split_dir("HeavyAttack_left"), ("heavy_attack", "left"))
+        self.assertEqual(self.g.split_dir("idle"), ("idle", ""))
+
+    def test_side_view_layout(self):
+        m = self.g.animator_meta(self.tags("idle", "walk", "run", "attack", "hurt", "death"))
+        roles = {s["name"]: s["role"] for s in m["states"]}
+        self.assertEqual(roles, {"idle": "locomotion", "walk": "locomotion", "run": "locomotion",
+                                 "attack": "action", "hurt": "action", "death": "death"})
+        self.assertEqual(m["default"], "idle")
+        self.assertFalse(m["directional"])
+        self.assertTrue(m["flip_x"])
+        death = next(s for s in m["states"] if s["role"] == "death")
+        self.assertEqual(death["param"], "Dead")
+        speeds = [s["speed"] for s in m["states"] if s["role"] == "locomotion"]
+        self.assertEqual(speeds, sorted(speeds))
+
+    def test_directional_layout(self):
+        dirs = ("down", "up", "left", "right")
+        names = [f"{a}_{d}" for a in ("idle", "walk", "attack") for d in dirs]
+        m = self.g.animator_meta(self.tags(*names))
+        self.assertTrue(m["directional"])
+        self.assertFalse(m["flip_x"])  # left clips exist
+        walk = next(s for s in m["states"] if s["name"] == "walk")
+        self.assertEqual({(c["x"], c["y"]) for c in walk["clips"]}, {(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)})
+
+    def test_not_a_character(self):
+        self.assertIsNone(self.g.animator_meta(self.tags("normal", "hover", "pressed")))
+        self.assertIsNone(self.g.animator_meta(self.tags("idle")))
+
+    def test_events_on_example(self):
+        res, main = render_example(os.path.join(SKILL, "examples", "kit_knight.json"), os.path.join(self.tmp, "k"))
+        with open(main[:-4] + ".json", encoding="utf-8") as f:
+            meta = json.load(f)["meta"]
+        self.assertIn("animator", meta)
+        ev = {(e["tag"], e["name"]) for e in meta["events"]}
+        self.assertIn(("attack", "strike"), ev)
+        self.assertIn(("death", "ground"), ev)
+        strike = next(e for e in meta["events"] if e["name"] == "strike")
+        tag = next(t for t in meta["frameTags"] if t["name"] == "attack")
+        self.assertTrue(0 < strike["frame"] <= tag["to"] - tag["from"])
+
+    def test_spec_events_override(self):
+        d = tempfile.mkdtemp(dir=self.tmp)
+        with open(os.path.join(SKILL, "examples", "kit_knight.json"), encoding="utf-8") as f:
+            s = json.load(f)
+        s["events"] = {"attack": [{"frame": 1, "name": "swing_sfx"}]}
+        path = os.path.join(d, "spec.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(s, f)
+        _, main = render_example(path, os.path.join(d, "out"))
+        with open(main[:-4] + ".json", encoding="utf-8") as f:
+            evs = json.load(f)["meta"]["events"]
+        self.assertIn({"tag": "attack", "frame": 1, "name": "swing_sfx"}, evs)
+
+    def test_ui_and_vfx_have_no_animator(self):
+        for ex in ("ui_button.json", "vfx_explosion.json"):
+            _, main = render_example(os.path.join(SKILL, "examples", ex), os.path.join(self.tmp, ex))
+            with open(main[:-4] + ".json", encoding="utf-8") as f:
+                meta = json.load(f)["meta"]
+            self.assertNotIn("animator", meta, ex)
+
+
 class TestGolden(unittest.TestCase):
     """Every example renders and matches its recorded pixels."""
 

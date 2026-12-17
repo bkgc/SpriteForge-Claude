@@ -44,6 +44,7 @@ MAX_SIZE = 256
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sfgen  # noqa: E402  material generators (foliage, tree, rock, masonry, decor, window, door)
+import sfgame  # noqa: E402  game pipeline metadata (Animator layout, gameplay events, hitboxes)
 EXAMPLES_DIR = os.path.join(SKILL_DIR, "examples")
 UNITY_SCRIPT = os.path.join(SKILL_DIR, "unity", "SpriteForgeImporter.cs")
 
@@ -1783,6 +1784,8 @@ def checkerboard(w, h, cell=8):
 
 
 def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
+    meta_extra = dict(meta_extra)
+    spec_events = meta_extra.pop("_spec_events", None)
     cols = max(len(f) for f in rendered.values())
     sheet = Image.new("RGBA", (cols * W, len(rendered) * H), (0, 0, 0, 0))
     meta_frames, tags = [], []
@@ -1803,6 +1806,7 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     meta = {"app": "SpriteForge", "version": VERSION, "image": f"{prefix}_sheet.png",
             "size": {"w": sheet.width, "h": sheet.height}, "cell": {"w": W, "h": H}, "frameTags": tags}
     meta.update(meta_extra)
+    sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered})
     with open(os.path.join(out_dir, f"{prefix}_sheet.json"), "w", encoding="utf-8") as f:
         json.dump({"frames": meta_frames, "meta": meta}, f, indent=2)
     states = []
@@ -2388,7 +2392,7 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None):
     for an, a in anims.items():
         rendered[an] = anim_frames(spec, pal, a, cache)
 
-    meta_extra = {}
+    meta_extra = {"_spec_events": spec.get("events")}
     border = None
     if spec.get("nine_slice"):
         sc = spec.get("scale", 1)

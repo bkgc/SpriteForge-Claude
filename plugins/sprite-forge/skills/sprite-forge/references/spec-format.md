@@ -135,6 +135,19 @@ Transform order per part: scale → rotate around `pivot` → translate by (`x`,
 
 Derived animations: `{"from": "walk", "flip_x": true}` copies another animation (frames, fps, loop, tracks; any key you add overrides it) and then post-processes the frames: `flip_x` mirrors them, `reverse` plays them backwards, `pingpong` appends the reverse (without repeating the ends).
 
+### Gameplay events
+
+Character sheets (any sheet with an `idle` or `stand` animation plus other actions) get `meta.animator`, the Animator layout the Unity importer builds, and `meta.events`, a list of `{"tag", "frame", "name"}`. Events are filled in automatically: `strike` on the attack frame that reaches furthest forward (`attack`, `slash`, `punch`, `kick`, `combo`, `bite`, `smash`…), `spawn` on `shoot`, `cast`, `throw` and `spell`, `hit` on the first frame of `hurt` and `death`, `ground` on the last death frame and `takeoff` on frame 1 of `jump`. Actor specs keep their own `meta.actor.events`. Add or move events in the spec; they win over the defaults for that animation:
+
+```jsonc
+"events": {
+  "attack": [{"frame": 3, "name": "strike"}, {"frame": 1, "name": "swing_sfx"}],
+  "cast":   [{"frame": 4, "name": "spawn"}]
+}
+```
+
+Animation names decide the Animator role: `idle`, `walk`, `run` (and `stand`, `move`, `sprint`) are locomotion driven by `Speed`; a direction suffix (`_down`, `_up`, `_left`, `_right`, `_side`, diagonals, `N`/`S`/`E`/`W`) groups clips into one state per action; looping actions become bools (`Stun`, `Block`); non-looping ones become triggers (`Attack`, `HeavyAttack`); and `death` / `die` becomes the `Dead` bool.
+
 ## Variants: recolours and effects
 
 - `"recolors": {"<name>": {"<palette key>": "<key or #hex>", ...}}` → `<sprite>_<name>_sheet.png/.json` (+ state PNGs). Exact colour swap of the rendered frames, so it also affects shading that used those colours.
