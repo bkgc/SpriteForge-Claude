@@ -24,6 +24,8 @@ import random
 
 from PIL import Image, ImageDraw
 
+import sfgame  # collision footprints
+
 T = 16  # design tile size; exports are integer upscales of it (16, 32, 48 ...)
 
 # kind -> (tiles wide, tiles tall, needs) ; "wall" props hang on a wall, the others stand on the floor
@@ -1007,6 +1009,9 @@ def render_interior(spec, col, out_dir, zoom, helpers):
             if group == "props":
                 ent["kind"] = sub
                 ent["place"] = PROPS[sub][2]
+                fp = sfgame.footprint(im) if PROPS[sub][2] == "floor" and sub != "rug" else None
+                if fp:  # collision base (top-left, sprite pixels): the Unity importer makes it the physics shape
+                    ent["footprint"] = [v * k for v in fp]
             sprites.append(ent)
         for g, names in floors_by_group.items():
             rule_tiles.append(floor_rule_tile(f"{pre}_floor_{g}", [f"{pre}_{n}" for n in names]))

@@ -1806,7 +1806,8 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     meta = {"app": "SpriteForge", "version": VERSION, "image": f"{prefix}_sheet.png",
             "size": {"w": sheet.width, "h": sheet.height}, "cell": {"w": W, "h": H}, "frameTags": tags}
     meta.update(meta_extra)
-    sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered})
+    sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered},
+                            meta_frames)
     with open(os.path.join(out_dir, f"{prefix}_sheet.json"), "w", encoding="utf-8") as f:
         json.dump({"frames": meta_frames, "meta": meta}, f, indent=2)
     states = []
