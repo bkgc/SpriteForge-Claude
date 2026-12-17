@@ -330,6 +330,8 @@ All cells in `<name>_sheet.png` are the same size (`meta.cell` in the JSON): one
 
 **Lit 2D**: when the game uses URP 2D lights (torches, spells, day and night), render with `--normals` or set `"normal_map": true` (in the game style for every asset); the importer wires the normal maps to the sprites.
 
+**Mobile**: for phone games put `"compression": "auto"` and `"max_size": 2048` in the game style's `unity` block (or a spec's); lint flags sheets over 2048 px. Tell the user about *Tools → SpriteForge → Build Game Sprite Atlases* once the art is in Unity.
+
 **Game style**: for a game with several assets, write one `game_style.json` at the root of its art folder (palette, `unity.ppu`, outline, `max_colors`, `sizes` per role) before drawing, give each spec a `"role"`, and run `python "<skill dir>/scripts/spriteforge.py" audit "<art folder>"` after a batch to catch mixed pixel sizes, wrong sizes and off-palette colours. See `references/spec-format.md` (Game style).
 
 **Unity (automatic)**: set `"unity": {"ppu": <game PPU>, "pivot": [0.5, 0.06]}` in the spec (pivot at the feet for characters), then install the importer once per project:

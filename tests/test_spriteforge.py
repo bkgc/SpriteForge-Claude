@@ -1368,6 +1368,71 @@ class TestStyle(unittest.TestCase):
         self.assertGreaterEqual(n, 4)
 
 
+class TestMobile(unittest.TestCase):
+    """unity.max_size wraps long animations, the mobile lint, and the keys reaching generator JSONs."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_spec(self, sp, name="m"):
+        p = os.path.join(self.tmp, name + ".json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(dict(sp, style=False), f)
+        res = sf.render(p, os.path.join(self.tmp, name + "_out"))
+        with open(res["sheet"][:-4] + ".json", encoding="utf-8") as f:
+            return res, json.load(f)
+
+    def test_wrap_rows(self):
+        res, doc = self.run_spec(spec(animations={"walk": {"frames": 10, "fps": 8}, "idle": {"frames": 2, "fps": 4}},
+                                      unity={"ppu": 8, "max_size": 32}))
+        meta = doc["meta"]
+        self.assertEqual(meta["size"], {"w": 32, "h": 32})  # 3 rows of walk + 1 of idle, 4 cells a row
+        walk, idle = meta["frameTags"]
+        self.assertEqual((walk["row"], walk["rows"], idle["row"]), (0, 3, 3))
+        self.assertNotIn("rows", idle)
+        rects = {(f["frame"]["x"], f["frame"]["y"]) for f in doc["frames"]}
+        self.assertEqual(len(rects), 12)
+        self.assertEqual(doc["frames"][9]["frame"], {"x": 8, "y": 16, "w": 8, "h": 8})
+        self.assertEqual(meta["unity"]["max_size"], 32)
+        with Image.open(res["sheet"]) as im:
+            self.assertEqual(im.size, (32, 32))
+
+    def test_lint(self):
+        big = spec(size=[64, 64], scale=4, animations={"run": {"frames": 10, "fps": 8}}, unity={"ppu": 64})
+        big["parts"][0]["shapes"][0]["box"] = [10, 10, 50, 50]
+        warns = sf.lint_mobile(big,
+                               {"run": [None] * 10}, 64, 64)
+        self.assertTrue(any("mobile limit" in w and "unity.max_size" in w for w in warns), warns)
+        ok = dict(big, unity={"ppu": 64, "max_size": 1024})
+        self.assertFalse(any("mobile limit" in w for w in sf.lint_mobile(ok, {"run": [None] * 10}, 64, 64)))
+        bad = dict(big, unity={"compression": "dxt", "max_size": 1000})
+        warns = sf.lint_mobile(bad, {}, 64, 64)
+        self.assertTrue(any("compression 'dxt'" in w for w in warns), warns)
+        self.assertTrue(any("power of two" in w for w in warns), warns)
+
+    def test_generator_json_gets_keys(self):
+        with open(os.path.join(SKILL, "examples", "tileset_grass.json"), encoding="utf-8") as f:
+            sp = json.load(f)
+        sp["unity"] = dict(sp.get("unity") or {}, compression="auto")
+        p = os.path.join(self.tmp, "grass.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(dict(sp, style=False), f)
+        out = os.path.join(self.tmp, "grass_out")
+        sf.render(p, out)
+        metas = []
+        for fn in os.listdir(out):
+            if fn.endswith(".json"):
+                with open(os.path.join(out, fn), encoding="utf-8") as f:
+                    metas.append(json.load(f).get("meta", {}))
+        ours = [m for m in metas if m.get("app") == "SpriteForge"]
+        self.assertTrue(ours)
+        for m in ours:
+            self.assertEqual(m["unity"]["compression"], "auto")
+
+
 class TestNormals(unittest.TestCase):
     """Normal maps for URP 2D lights."""
 

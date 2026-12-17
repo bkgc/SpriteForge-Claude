@@ -1311,6 +1311,39 @@ def lint_style(spec, frames_by_anim, used, W, H):
     return warns
 
 
+COMPRESSIONS = ("none", "auto", "astc4", "astc6", "etc2", "rgba32")
+MOBILE_SIDE = 2048  # older phones refuse textures past this
+
+
+def lint_mobile(spec, frames_by_anim, W, H):
+    """Sheet size against the mobile texture limit, and the unity mobile keys."""
+    warns = []
+    u = spec.get("unity") or {}
+    comp = u.get("compression")
+    if comp is not None and comp not in COMPRESSIONS:
+        warns.append(f"unity.compression '{comp}' is not one of {', '.join(COMPRESSIONS)}")
+    ms = u.get("max_size")
+    if ms is not None and (not isinstance(ms, int) or ms < 32 or ms & (ms - 1)):
+        warns.append(f"unity.max_size {ms} should be a power of two of at least 32 (e.g. 1024, 2048)")
+        ms = None
+    if not frames_by_anim:
+        return warns
+    sc = spec.get("scale", 1)
+    cw, ch = W * sc, H * sc
+    cols = max(len(f) for f in frames_by_anim.values())
+    if ms and cw > ms:
+        warns.append(f"unity.max_size {ms} is smaller than one {cw}px frame")
+        return warns
+    per_row = max(1, ms // cw) if ms and cols * cw > ms else cols
+    rows = sum(-(-len(f) // per_row) for f in frames_by_anim.values())
+    sw, sh = min(cols, per_row) * cw, rows * ch
+    if max(sw, sh) > MOBILE_SIDE:
+        hint = "set unity.max_size to wrap long animations onto more rows" if sw > MOBILE_SIDE and not ms \
+            else "split the animations over two specs or lower 'scale'"
+        warns.append(f"sheet is {sw}x{sh}px, over the {MOBILE_SIDE}px mobile limit: {hint}")
+    return warns
+
+
 POST_KEYS = ("from", "flip_x", "reverse", "pingpong")
 
 
@@ -1996,20 +2029,31 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
     spec_events = meta_extra.pop("_spec_events", None)
     want_normals = meta_extra.pop("_normal_map", None)
     cols = max(len(f) for f in rendered.values())
-    sheet = Image.new("RGBA", (cols * W, len(rendered) * H), (0, 0, 0, 0))
+    # unity.max_size: long animations wrap onto extra rows so no side of the sheet passes the mobile limit
+    max_size = int(((meta_extra.get("unity") or {}).get("max_size")) or 0)
+    per_row = max(1, max_size // W) if max_size and cols * W > max_size else cols
+    rows_of = {an: -(-len(f) // per_row) for an, f in rendered.items()}
+    cols = min(cols, per_row)
+    sheet = Image.new("RGBA", (cols * W, sum(rows_of.values()) * H), (0, 0, 0, 0))
     meta_frames, tags = [], []
     idx = 0
-    for r, (an, frames) in enumerate(rendered.items()):
+    r = 0
+    for an, frames in rendered.items():
         fps = anims[an].get("fps", 8)
         durs = anim_durations(anims[an])
         start = idx
         for c, fr in enumerate(frames):
-            sheet.paste(fr, (c * W, r * H))
-            meta_frames.append({"filename": f"{prefix}_{an}_{c}", "frame": {"x": c * W, "y": r * H, "w": W, "h": H},
+            x, y = (c % per_row) * W, (r + c // per_row) * H
+            sheet.paste(fr, (x, y))
+            meta_frames.append({"filename": f"{prefix}_{an}_{c}", "frame": {"x": x, "y": y, "w": W, "h": H},
                                 "duration": durs[c]})
             idx += 1
-        tags.append({"name": an, "from": start, "to": idx - 1, "direction": "forward", "fps": fps,
-                     "loop": anims[an].get("loop", True), "row": r})
+        tag = {"name": an, "from": start, "to": idx - 1, "direction": "forward", "fps": fps,
+               "loop": anims[an].get("loop", True), "row": r}
+        if rows_of[an] > 1:
+            tag["rows"] = rows_of[an]
+        tags.append(tag)
+        r += rows_of[an]
     png = os.path.join(out_dir, f"{prefix}_sheet.png")
     sheet.save(png)
     meta = {"app": "SpriteForge", "version": VERSION, "image": f"{prefix}_sheet.png",
@@ -2020,12 +2064,15 @@ def write_sheet(prefix, rendered, anims, out_dir, W, H, meta_extra):
                                          or meta_extra.get("layer") == "shadow"):
         nsheet = Image.new("RGBA", sheet.size, (128, 128, 255, 0))
         sc = int(meta_extra.get("scale") or 1)
-        for r, (an, frames) in enumerate(rendered.items()):
-            for c, fr in enumerate(frames):
+        fi = 0
+        for an, frames in rendered.items():
+            for fr in frames:
                 # one normal per art pixel: compute at design size, then scale up like the sheet
                 small = fr.resize((max(1, W // sc), max(1, H // sc)), Image.NEAREST) if sc > 1 else fr
                 nm = sfgame.normal_map(small, **(want_normals if isinstance(want_normals, dict) else {}))
-                nsheet.paste(nm.resize((W, H), Image.NEAREST) if sc > 1 else nm, (c * W, r * H))
+                rect = meta_frames[fi]["frame"]
+                fi += 1
+                nsheet.paste(nm.resize((W, H), Image.NEAREST) if sc > 1 else nm, (rect["x"], rect["y"]))
         nsheet.save(os.path.join(out_dir, f"{prefix}_sheet_normal.png"))
         meta["normal_map"] = f"{prefix}_sheet_normal.png"
     sfgame.enrich_sheet_meta(meta, rendered, anims, spec_events, {an: anim_durations(anims[an]) for an in rendered},
@@ -2195,6 +2242,7 @@ def lint(spec, pal, anims, rendered):
     if (255, 255, 255) in used:
         warns.append("palette: pure white #ffffff used; prefer a cream/off-white (sweetie16 'c' = #f4f4f4)")
     warns += lint_style(spec, frames_by_anim, used, W, H)
+    warns += lint_mobile(spec, frames_by_anim, W, H)
 
     is_ui = bool(spec.get("nine_slice")) or all(a["frames"] == 1 for a in anims.values())
     is_vfx = bool(spec.get("vfx"))
@@ -2593,6 +2641,38 @@ def lint_ui(spec, pal, anims, frames, spec_txt):
     return warns
 
 
+MOBILE_KEYS = ("compression", "max_size")
+
+
+def _json_stamps(out_dir):
+    return {f: os.path.getmtime(os.path.join(out_dir, f)) for f in os.listdir(out_dir) if f.endswith(".json")}
+
+
+def stamp_mobile(out_dir, before, spec):
+    """Generators write their own unity block; copy the spec's (or game style's) mobile import keys into
+    every SpriteForge JSON this render wrote, so the Unity importer compresses those textures too."""
+    keys = {k: v for k, v in (spec.get("unity") or {}).items() if k in MOBILE_KEYS}
+    if not keys:
+        return
+    for f, t in _json_stamps(out_dir).items():
+        if before.get(f) == t:
+            continue
+        path = os.path.join(out_dir, f)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        meta = doc.get("meta") if isinstance(doc, dict) else None
+        if not isinstance(meta, dict) or meta.get("app") != "SpriteForge":
+            continue
+        u = meta.setdefault("unity", {})
+        for k, v in keys.items():
+            u.setdefault(k, v)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2)
+
+
 def render(spec_path, out_dir=None, write_frames=False, zoom=None, normals=None):
     spec = load_spec(spec_path)
     if normals:
@@ -2608,10 +2688,16 @@ def render(spec_path, out_dir=None, write_frames=False, zoom=None, normals=None)
                    "ppu": (spec.get("unity") or {}).get("ppu"), "normal_map": normal_opts(spec)}
         if helpers["normal_map"] is not None:
             helpers["write_sheet"] = lambda *a: write_sheet(*a[:-1], dict(a[-1], _normal_map=helpers["normal_map"]))
-        return GENERATOR_BLOCKS[gen][1](spec, lambda c: color(pal, c), out_dir, zoom or 3, helpers)
+        before = _json_stamps(out_dir)
+        res = GENERATOR_BLOCKS[gen][1](spec, lambda c: color(pal, c), out_dir, zoom or 3, helpers)
+        stamp_mobile(out_dir, before, spec)
+        return res
     if spec.get("tileset"):
         T = spec["tileset"]["tile"] * spec.get("scale", 1)
-        return render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
+        before = _json_stamps(out_dir)
+        res = render_tileset(spec, pal, out_dir, zoom or max(1, min(6, 96 // T)))
+        stamp_mobile(out_dir, before, spec)
+        return res
     W, H = cell_size(spec)[0] * spec.get("scale", 1), cell_size(spec)[1] * spec.get("scale", 1)
     if zoom is None:
         zoom = max(1, min(8, 160 // max(W, H)))

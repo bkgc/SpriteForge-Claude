@@ -407,9 +407,16 @@ A style file shared by every asset of a game. It is picked up automatically from
 
 `"unity": {"ppu": 16, "pivot": [0.5, 0.06]}` → `meta.unity`. `ppu` is in design pixels (use your tile size for every sprite of the game) and is multiplied by `scale` in the JSON. `pivot` is 0–1 of the cell (margin included), with a bottom-left origin, and goes between the feet for characters. The importer (`unity/SpriteForgeImporter.cs`, installed with `spriteforge.py install-unity <project>`) uses both. Without them: PPU 100, pivot at the centre.
 
+Mobile keys (also in the game style, where they reach every generator's JSON too):
+
+- `"compression"`: `"none"` (default: uncompressed, your own platform overrides are left alone), `"auto"` (ASTC 4x4 for textures of 512 px or more, RGBA32 below), `"astc4"`, `"astc6"`, `"etc2"` or `"rgba32"`. The importer writes the Android and iOS overrides.
+- `"max_size"`: a power of two (e.g. `1024`, `2048`). Long animations wrap onto more rows so no side of the sheet passes it; the tag keeps its first `row` and gets `"rows"`, and each frame keeps its own rect. Lint warns when a sheet passes 2048 px on a side without it.
+
+The importer always sets the texture's max size to the next power of two of the sheet (2048 at least), so Unity never shrinks a big sheet. *Tools → SpriteForge → Build Game Sprite Atlases* packs every SpriteForge texture into `Assets/SpriteForgeAtlases/Characters`, `Environment`, `UI` and `VFX.spriteatlas` (Point, padding 2, no rotation, 2048 max, the group's compression on Android and iOS); scrolling background layers and sheets over 2048 px stay unpacked. Running it again adds new sprites to the same atlases.
+
 ## Lint
 
-`render` adds a `lint` list to its output, and `spriteforge.py lint <spec...>` prints it. It covers more than 16 colours, pure black or white, art touching the left/right/top edge, pixel mass changing between frames, feet leaving the ground row in idle/walk/run, the pivot sitting away from the feet, uniform timing in attack/jump animations, isolated pixels, L-corner doubles on the outline, dithering on small sprites, and a missing `unity` block. Warnings are hints: fix them or say why the case is intentional.
+`render` adds a `lint` list to its output, and `spriteforge.py lint <spec...>` prints it. It covers more than 16 colours, pure black or white, art touching the left/right/top edge, pixel mass changing between frames, feet leaving the ground row in idle/walk/run, the pivot sitting away from the feet, uniform timing in attack/jump animations, isolated pixels, L-corner doubles on the outline, dithering on small sprites, a missing `unity` block, and sheets over the 2048 px mobile limit or bad `compression` / `max_size` values. Warnings are hints: fix them or say why the case is intentional.
 
 ## UI states
 
