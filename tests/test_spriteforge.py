@@ -1259,6 +1259,50 @@ class TestGame(unittest.TestCase):
             evs = json.load(f)["meta"]["events"]
         self.assertIn({"tag": "attack", "frame": 1, "name": "swing_sfx"}, evs)
 
+    def test_hurtbox_and_hitbox(self):
+        _, main = render_example(os.path.join(SKILL, "examples", "kit_knight.json"), os.path.join(self.tmp, "kb"))
+        with open(main[:-4] + ".json", encoding="utf-8") as f:
+            doc = json.load(f)
+        cell = doc["meta"]["cell"]
+        strike = next(e for e in doc["meta"]["events"] if e["name"] == "strike")
+        tag = next(t for t in doc["meta"]["frameTags"] if t["name"] == "attack")
+        hit_frames = [i - tag["from"] for i in range(tag["from"], tag["to"] + 1) if "hitbox" in doc["frames"][i]]
+        self.assertIn(strike["frame"], hit_frames)
+        self.assertNotIn(0, hit_frames)
+        for fr in doc["frames"]:
+            x, y, w, h = fr["hurtbox"]
+            self.assertTrue(w > 0 and h > 0 and x + w <= cell["w"] and y + h <= cell["h"])
+        f = doc["frames"][tag["from"] + strike["frame"]]
+        hx, hy, hw, hh = f["hitbox"]
+        bx, by, bw, bh = f["hurtbox"]
+        self.assertGreater(hx + hw, bx + bw)  # the attack reaches past the body, facing right
+
+    def test_hitbox_fallback_ahead(self):
+        from PIL import Image as I
+        img = I.new("RGBA", (32, 32))
+        for y in range(8, 28):
+            for x in range(10, 20):
+                img.putpixel((x, y), (200, 100, 50, 255))
+        body = self.g.hurtbox(img)
+        self.assertEqual(body, [10, 8, 10, 20])
+        hx, hy, hw, hh = self.g.hitbox(img, body, (1.0, 0.0))
+        self.assertGreaterEqual(hx, 20)
+        hx, hy, hw, hh = self.g.hitbox(img, body, (-1.0, 0.0))
+        self.assertLessEqual(hx + hw, 10)
+
+    def test_interior_footprints(self):
+        res, _ = render_example(os.path.join(SKILL, "examples", "interior_home.json"), os.path.join(self.tmp, "in"))
+        path = next(p for p in res["atlas"] if p.endswith("_16_atlas.png"))
+        with open(path[:-4] + ".json", encoding="utf-8") as f:
+            sprites = json.load(f)["sprites"]
+        fps = {s["name"].split("_prop_")[-1]: s for s in sprites if "footprint" in s}
+        self.assertIn("bed", fps)
+        self.assertNotIn("rug", fps)
+        self.assertFalse(any("window" in n or "painting" in n for n in fps))
+        s = fps["bed"]
+        x, y, w, h = s["footprint"]
+        self.assertTrue(0 < h < s["h"] / 2 and x + w <= s["w"])
+
     def test_ui_and_vfx_have_no_animator(self):
         for ex in ("ui_button.json", "vfx_explosion.json"):
             _, main = render_example(os.path.join(SKILL, "examples", ex), os.path.join(self.tmp, ex))

@@ -52,7 +52,7 @@ namespace SpriteForge.EditorTools
 {
     [Serializable] internal class SFRect { public int x, y, w, h; }
     [Serializable] internal class SFSize { public int w, h; }
-    [Serializable] internal class SFFrame { public string filename; public SFRect frame; public int duration; }
+    [Serializable] internal class SFFrame { public string filename; public SFRect frame; public int duration; public int[] hurtbox; public int[] hitbox; }
     [Serializable] internal class SFTag { public string name; public int from; public int to; public float fps; public bool loop; public int row; }
     [Serializable] internal class SFUnity { public float ppu; public float[] pivot; }
     [Serializable] internal class SFUi { public int[] reference_resolution; public int grid; }
@@ -74,7 +74,7 @@ namespace SpriteForge.EditorTools
         public SFRuleTile[] rule_tiles;
     }
     [Serializable] internal class SFTile { public int index, mask, variant, x, y, w, h; }
-    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; public int[] border; }
+    [Serializable] internal class SFSprite { public string name; public int x, y, w, h; public float[] pivot; public int[] border; public int[] footprint; }
     [Serializable] internal class SFRule { public string[] sprites; public string output; public int[] neighbors; }
     [Serializable] internal class SFRuleTile { public string name; public string kind; public string @default; public SFRule[] rules; }
     [Serializable] internal class SFDoc { public SFFrame[] frames; public SFTile[] tiles; public SFSprite[] sprites; public SFMeta meta; }
@@ -106,7 +106,7 @@ namespace SpriteForge.EditorTools
     public class SpriteForgePostprocessor : AssetPostprocessor
     {
         // Bump when the import logic changes so Unity re-runs it.
-        public override uint GetVersion() => 9;
+        public override uint GetVersion() => 10;
 
         internal static SFInfo Identify(string assetPath)
         {
@@ -243,6 +243,25 @@ namespace SpriteForge.EditorTools
             }
 
             dp.SetSpriteRects(rects.ToArray());
+            // floor furniture: the physics shape is its footprint (the base you bump into in a 3/4 view),
+            // so a PolygonCollider2D or a Tilemap Collider 2D blocks the feet, not the whole picture
+            if (info.kind == SFKind.Atlas && info.doc.sprites != null)
+            {
+                var outlines = dp.GetDataProvider<ISpritePhysicsOutlineDataProvider>();
+                if (outlines != null)
+                    foreach (SFSprite sp in info.doc.sprites)
+                    {
+                        if (sp.footprint == null || sp.footprint.Length != 4) continue;
+                        SpriteRect r = rects.FirstOrDefault(x => x.name == sp.name);
+                        if (r == null) continue;
+                        // outline points are pixels from the centre of the sprite rect, y up
+                        float l = sp.footprint[0] - sp.w / 2f, rt = sp.footprint[0] + sp.footprint[2] - sp.w / 2f;
+                        float top = sp.h / 2f - sp.footprint[1], bot = sp.h / 2f - (sp.footprint[1] + sp.footprint[3]);
+                        outlines.SetOutlines(r.spriteID, new List<Vector2[]>
+                            { new[] { new Vector2(l, bot), new Vector2(l, top), new Vector2(rt, top), new Vector2(rt, bot) } });
+                        outlines.SetTolerance(r.spriteID, 0f);
+                    }
+            }
 #if UNITY_2021_2_OR_NEWER
             var ids = dp.GetDataProvider<ISpriteNameFileIdDataProvider>();
             if (ids != null)
@@ -588,6 +607,7 @@ namespace SpriteForge.EditorTools
                 }
                 else Debug.LogWarning("SpriteForge: SpriteForgeCharacter not found; run install-unity again to copy Runtime/ " +
                                       "(without it the clips' gameplay events have no receiver).");
+                SpriteForgeHitboxPrefab.Add(go, info);
                 PrefabUtility.SaveAsPrefabAsset(go, $"{animDir}/{info.prefix}_Character.prefab");
             }
             finally
@@ -595,6 +615,40 @@ namespace SpriteForge.EditorTools
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
+    }
+
+    // Hurtbox and hitboxes from the sheet JSON (frames[].hurtbox / hitbox, cell pixels, top-left origin):
+    // a BoxCollider2D that follows the body and SpriteForgeHitboxes, which checks the attack area on the
+    // strike frames and raises onHit once per target per swing.
+    internal static class SpriteForgeHitboxPrefab
+    {
+        internal static void Add(GameObject go, SFInfo info)
+        {
+            SFFrame[] frames = info.doc.frames;
+            if (frames == null || !frames.Any(f => f.hurtbox != null && f.hurtbox.Length == 4)) return;
+            Type t = Type.GetType("SpriteForge.SpriteForgeHitboxes, Assembly-CSharp");
+            if (t == null)
+            {
+                Debug.LogWarning("SpriteForge: SpriteForgeHitboxes not found; run install-unity again to copy Runtime/.");
+                return;
+            }
+            var body = go.AddComponent<BoxCollider2D>();
+            var so = new SerializedObject(go.AddComponent(t));
+            so.FindProperty("body").objectReferenceValue = body;
+            SerializedProperty names = so.FindProperty("frameNames");
+            SerializedProperty hurt = so.FindProperty("hurtboxes");
+            SerializedProperty hit = so.FindProperty("hitboxes");
+            names.arraySize = hurt.arraySize = hit.arraySize = frames.Length;
+            for (int i = 0; i < frames.Length; i++)
+            {
+                names.GetArrayElementAtIndex(i).stringValue = frames[i].filename;
+                hurt.GetArrayElementAtIndex(i).rectValue = ToRect(frames[i].hurtbox);
+                hit.GetArrayElementAtIndex(i).rectValue = ToRect(frames[i].hitbox);
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Rect ToRect(int[] b) => b != null && b.Length == 4 ? new Rect(b[0], b[1], b[2], b[3]) : Rect.zero;
     }
 
     // A ready-to-spawn prefab for each VFX spec: SpriteRenderer (+ additive material), Animator, sorting
